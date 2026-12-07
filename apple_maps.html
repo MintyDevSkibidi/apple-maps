@@ -1,0 +1,2244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Apple Maps</title>
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Display"', '"SF Pro Text"', '"Helvetica Neue"', 'sans-serif'],
+                    },
+                    colors: {
+                        ios: {
+                            blue: '#007AFF',
+                            blueDark: '#0A84FF',
+                            green: '#34C759',
+                            greenNav: '#1C7C38',
+                            greenNavLight: '#248A3D',
+                            red: '#FF3B30',
+                            orange: '#FF9500',
+                            brown: '#A2845E',
+                            gray1: '#8E8E93',
+                            gray2: '#AEAEB2',
+                            gray3: '#C7C7CC',
+                            gray4: '#D1D1D6',
+                            gray5: '#E5E5EA',
+                            gray6: '#F2F2F7',
+                            darkBg: '#1C1C1E',
+                            darkCard: '#2C2C2E',
+                            darkCard2: '#3A3A3C'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Leaflet CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <style>
+        * {
+            -webkit-tap-highlight-color: transparent;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", sans-serif;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            user-select: none;
+            background: #f2efe9;
+        }
+
+        html.dark, html.dark body {
+            background: #14171a;
+        }
+
+        .leaflet-control-zoom, .leaflet-control-attribution {
+            display: none !important;
+        }
+
+        /* =====================================================================
+           KEYLESS APPLE MAPS CARTOGRAPHIC TILE COLOR GRADING
+           Styled via .leaflet-tile-pane so markers & routes remain crisp
+           ===================================================================== */
+        html:not(.dark) .map-mode-standard .leaflet-tile-pane {
+            filter: saturate(0.72) contrast(0.95) brightness(1.03);
+        }
+
+        html.dark .map-mode-standard .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(180deg) brightness(0.88) contrast(0.92) saturate(0.65);
+        }
+
+        html:not(.dark) .map-mode-driving .leaflet-tile-pane {
+            filter: saturate(0.58) contrast(1.02) brightness(1.02);
+        }
+
+        html.dark .map-mode-driving .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(185deg) brightness(0.84) contrast(1.05) saturate(0.60);
+        }
+
+        html:not(.dark) .map-mode-transit .leaflet-tile-pane {
+            filter: saturate(0.65) contrast(0.96) brightness(1.03);
+        }
+
+        html.dark .map-mode-transit .leaflet-tile-pane {
+            filter: invert(100%) hue-rotate(180deg) brightness(0.86) contrast(0.95) saturate(0.60);
+        }
+
+        .map-mode-satellite .leaflet-tile-pane {
+            filter: saturate(1.12) contrast(1.04);
+        }
+
+        /* Ensure marker and overlay panes are never inverted */
+        .leaflet-marker-pane,
+        .leaflet-overlay-pane,
+        .leaflet-popup-pane {
+            filter: none !important;
+        }
+
+        /* =====================================================================
+           3D PERSPECTIVE TILT & FLYOVER TRANSITION
+           ===================================================================== */
+        #map-stage {
+            width: 100%;
+            height: 100%;
+            transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+            transform-origin: center 72%;
+            will-change: transform;
+        }
+
+        #map-stage.tilt-3d {
+            transform: perspective(1050px) rotateX(34deg) scale(1.24);
+        }
+
+        /* =====================================================================
+           APPLE FROSTED GLASS MATERIALS (iOS 18 / macOS Sequoia)
+           ===================================================================== */
+        .apple-sidebar-glass {
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            background-color: rgba(255, 255, 255, 0.84);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+            box-shadow:
+                0 18px 44px rgba(0, 0, 0, 0.14),
+                0 2px 8px rgba(0, 0, 0, 0.06),
+                inset 0 0.5px 0 rgba(255, 255, 255, 0.9);
+            transition: transform 0.34s cubic-bezier(0.16, 1, 0.3, 1), height 0.34s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.25s ease;
+        }
+
+        .dark .apple-sidebar-glass {
+            background-color: rgba(28, 28, 30, 0.85);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            box-shadow:
+                0 22px 50px rgba(0, 0, 0, 0.58),
+                0 2px 10px rgba(0, 0, 0, 0.35),
+                inset 0 0.5px 0 rgba(255, 255, 255, 0.14);
+        }
+
+        .apple-control-pill {
+            backdrop-filter: blur(24px) saturate(180%);
+            -webkit-backdrop-filter: blur(24px) saturate(180%);
+            background-color: rgba(255, 255, 255, 0.88);
+            border: 0.5px solid rgba(0, 0, 0, 0.1);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(0, 0, 0, 0.06);
+        }
+
+        .dark .apple-control-pill {
+            background-color: rgba(36, 36, 38, 0.88);
+            border: 0.5px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.52);
+        }
+
+        /* Subtle iOS Scrollbar */
+        .ios-scroll::-webkit-scrollbar {
+            width: 4px;
+            height: 4px;
+        }
+        .ios-scroll::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .ios-scroll::-webkit-scrollbar-thumb {
+            background: rgba(142, 142, 147, 0.32);
+            border-radius: 9999px;
+        }
+
+        /* =====================================================================
+           APPLE MAPS BALLOON TEARDROP PIN & LOCATION PUCK
+           ===================================================================== */
+        .apple-balloon-wrap {
+            position: relative;
+            width: 44px;
+            height: 54px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            animation: applePinBounce 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+            transform-origin: bottom center;
+        }
+
+        @keyframes applePinBounce {
+            0% { transform: translateY(-28px) scale(0.35); opacity: 0; }
+            68% { transform: translateY(2px) scale(1.06); opacity: 1; }
+            100% { transform: translateY(0) scale(1); opacity: 1; }
+        }
+
+        .apple-balloon-circle {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            border: 2.5px solid #FFFFFF;
+            box-shadow: 0 5px 14px rgba(0, 0, 0, 0.34);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            z-index: 2;
+        }
+
+        .apple-balloon-stem {
+            width: 3px;
+            height: 10px;
+            background: #FFFFFF;
+            margin-top: -2px;
+            border-radius: 0 0 2px 2px;
+            box-shadow: 0 2px 5px rgba(0, 0, 0, 0.35);
+            z-index: 1;
+        }
+
+        .apple-balloon-shadow {
+            width: 14px;
+            height: 4px;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.32);
+            filter: blur(1.2px);
+            margin-top: -1px;
+        }
+
+        /* Apple Blue Pulsing Location Puck (#007AFF) */
+        .apple-puck-container {
+            position: relative;
+            width: 22px;
+            height: 22px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .apple-puck-halo {
+            position: absolute;
+            width: 54px;
+            height: 54px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0, 122, 255, 0.34) 0%, rgba(0, 122, 255, 0.06) 70%, transparent 100%);
+            animation: applePuckPulse 2.6s ease-out infinite;
+        }
+
+        .apple-puck-dot {
+            position: relative;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007AFF;
+            border: 3px solid #FFFFFF;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+            z-index: 2;
+        }
+
+        @keyframes applePuckPulse {
+            0% { transform: scale(0.55); opacity: 0.95; }
+            100% { transform: scale(1.45); opacity: 0; }
+        }
+
+        /* Route ETA Floating Pill on Map */
+        .route-eta-pill {
+            padding: 4px 9px;
+            border-radius: 10px;
+            font-size: 11px;
+            font-weight: 700;
+            white-space: nowrap;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
+            border: 1.5px solid #FFFFFF;
+            cursor: pointer;
+            transition: transform 0.15s ease;
+        }
+        .route-eta-pill:hover {
+            transform: scale(1.06);
+        }
+
+        /* Mobile Bottom Sheet Snap States (Peek / Half / Full) */
+        @media (max-width: 767px) {
+            #apple-sidebar.sheet-peek {
+                height: 132px;
+            }
+            #apple-sidebar.sheet-half {
+                height: 54vh;
+            }
+            #apple-sidebar.sheet-full {
+                height: 88vh;
+            }
+        }
+    </style>
+</head>
+<body class="text-[#1D1D1F] dark:text-[#F5F5F7] antialiased">
+
+    <!-- =========================================================================
+         1. FULL-BLEED INTERACTIVE MAP STAGE
+         ========================================================================= -->
+    <div id="map-stage" class="fixed inset-0 z-0 map-mode-standard">
+        <div id="map" class="w-full h-full"></div>
+    </div>
+
+    <!-- =========================================================================
+         2. TOP-LEFT WEATHER & AQI FROSTED PILL
+         ========================================================================= -->
+    <div id="weather-aqi-pill" class="fixed top-3.5 left-3.5 md:left-[386px] z-20 flex items-center gap-2 pointer-events-auto">
+        <div class="apple-control-pill rounded-full px-3 py-1.5 flex items-center gap-2 text-[11px] font-semibold">
+            <span class="flex items-center gap-1">
+                <svg class="w-3.5 h-3.5 text-[#FF9500]" viewBox="0 0 24 24" fill="currentColor">
+                    <circle cx="12" cy="12" r="5"/>
+                    <path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                </svg>
+                <span>72°F</span>
+            </span>
+            <span class="w-[0.5px] h-3 bg-black/15 dark:bg-white/20"></span>
+            <span class="flex items-center gap-1 text-[#8E8E93]">
+                <span>AQI</span>
+                <span class="px-1.5 py-0.2 rounded-full bg-[#34C759]/20 text-[#248A3D] dark:text-[#34C759] font-bold">24</span>
+            </span>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         3. LIVE TURN-BY-TURN NAVIGATION HUD (VISIBLE IN "GO" MODE)
+         ========================================================================= -->
+    <div id="live-nav-hud" class="hidden fixed top-3.5 left-3.5 right-3.5 md:left-1/2 md:-translate-x-1/2 md:w-[440px] z-50 transition-all duration-300">
+        <!-- Apple Maps Dark-Green Instruction Banner (#1C7C38) -->
+        <div class="rounded-[18px] overflow-hidden shadow-2xl border border-white/15">
+            <div class="bg-gradient-to-b from-[#248A3D] to-[#1C7C38] px-4 py-3.5 text-white flex items-center gap-3.5">
+                <div id="nav-hud-arrow" class="w-12 h-12 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+                    <!-- Dynamic Turn SVG -->
+                </div>
+                <div class="flex-1 min-w-0">
+                    <div id="nav-hud-step-dist" class="text-[26px] font-bold leading-none tracking-tight">400 ft</div>
+                    <div id="nav-hud-street" class="text-[15px] font-medium text-white/95 truncate mt-1">Head north on Broadway</div>
+                </div>
+                <button onclick="simulateNextTurn()" class="px-2.5 py-1.5 rounded-lg bg-black/25 hover:bg-black/35 active:scale-95 text-[11px] font-semibold tracking-tight transition" title="Advance Simulated Step">
+                    Next
+                </button>
+            </div>
+            <!-- Secondary "Then" Lane Strip -->
+            <div id="nav-hud-then-bar" class="bg-[#145B29] px-4 py-1.5 text-white/90 text-[12px] font-medium flex items-center justify-between gap-2 border-t border-white/10">
+                <div class="flex items-center gap-2 min-w-0">
+                    <span class="opacity-75">Then</span>
+                    <span id="nav-hud-then-text" class="font-semibold truncate">Turn right onto W 42nd St</span>
+                </div>
+                <button onclick="toggleVoiceGuidance()" id="voice-mute-btn" class="text-white/90 hover:text-white flex items-center gap-1 text-[11px] font-semibold shrink-0">
+                    <svg id="voice-icon-on" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 0 1 0 7.07l1.41 1.41a7 7 0 0 0 0-9.9l-1.41 1.42z"/></svg>
+                    <span id="voice-label">Voice</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Live Navigation Arrival Bar (Visible in "GO" Mode) -->
+    <div id="live-nav-bottom-bar" class="hidden fixed bottom-4 left-3.5 right-3.5 md:left-1/2 md:-translate-x-1/2 md:w-[440px] z-50">
+        <div class="apple-sidebar-glass rounded-[20px] px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center gap-4">
+                <div>
+                    <div id="nav-bottom-arrival" class="text-[18px] font-bold tracking-tight leading-tight">12:58</div>
+                    <div class="text-[11px] font-medium text-[#8E8E93]">arrival</div>
+                </div>
+                <div class="h-7 w-[0.5px] bg-black/10 dark:bg-white/15"></div>
+                <div>
+                    <div id="nav-bottom-mins" class="text-[18px] font-bold tracking-tight text-[#34C759] leading-tight">14</div>
+                    <div class="text-[11px] font-medium text-[#8E8E93]">min</div>
+                </div>
+                <div class="h-7 w-[0.5px] bg-black/10 dark:bg-white/15"></div>
+                <div>
+                    <div id="nav-bottom-miles" class="text-[18px] font-bold tracking-tight leading-tight">3.2</div>
+                    <div class="text-[11px] font-medium text-[#8E8E93]">mi</div>
+                </div>
+            </div>
+            <button onclick="endNavigationMode()" class="px-5 py-2.5 rounded-full bg-[#FF3B30] hover:bg-[#e03329] active:scale-95 text-white font-semibold text-[14px] shadow-md transition">
+                End Route
+            </button>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         4. TOP-RIGHT AUTHENTIC APPLE MAPS FLOATING CONTROL STACK
+         ========================================================================= -->
+    <div id="top-right-stack" class="fixed top-3.5 right-3.5 z-30 flex flex-col items-end gap-2.5">
+        
+        <!-- Primary Control Pill: Map Layers, Current Location, 3D -->
+        <div class="apple-control-pill rounded-[11px] w-[40px] flex flex-col overflow-hidden divide-y divide-black/10 dark:divide-white/12">
+            <!-- Map Layers Card Button -->
+            <button onclick="toggleMapModesPopover()" id="btn-map-modes" class="h-[40px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition" title="Map Modes & Settings">
+                <svg class="w-[18px] h-[18px] text-[#007AFF] dark:text-[#0A84FF]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                    <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/>
+                    <line x1="9" y1="3" x2="9" y2="18"/>
+                    <line x1="15" y1="6" x2="15" y2="21"/>
+                </svg>
+            </button>
+
+            <!-- Current Location Arrow Button -->
+            <button onclick="trackUserLocation()" id="btn-location-track" class="h-[40px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition" title="Current Location">
+                <svg id="location-arrow-svg" class="w-[17px] h-[17px] text-[#007AFF] dark:text-[#0A84FF]" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M20.89 3.11a1 1 0 0 0-1.05-.23l-16 6a1 1 0 0 0-.06 1.85l6.52 2.8 2.8 6.52a1 1 0 0 0 .92.61h.06a1 1 0 0 0 .9-.65l6-16a1 1 0 0 0-.09-1.09Z"/>
+                </svg>
+            </button>
+
+            <!-- 3D / 2D Toggle Button -->
+            <button onclick="toggle3DView()" id="btn-3d-mode" class="h-[40px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition text-[12px] font-bold tracking-tight text-[#1D1D1F] dark:text-[#F5F5F7]" title="3D Map View">
+                3D
+            </button>
+        </div>
+
+        <!-- Secondary Pill: Compass + Zoom (+/-) -->
+        <div class="apple-control-pill rounded-[11px] w-[40px] flex flex-col overflow-hidden divide-y divide-black/10 dark:divide-white/12">
+            <!-- Dynamic Compass Rose -->
+            <button onclick="resetNorthCompass()" class="h-[40px] flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition" title="Reset North">
+                <svg id="compass-needle" class="w-[20px] h-[20px] transition-transform duration-300" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="9.5" fill="none" stroke="currentColor" stroke-opacity="0.22" stroke-width="1.2"/>
+                    <polygon points="12,3.5 14.5,12 9.5,12" fill="#FF3B30"/>
+                    <polygon points="12,20.5 14.5,12 9.5,12" fill="#8E8E93"/>
+                </svg>
+            </button>
+            <!-- Zoom In -->
+            <button onclick="map.zoomIn()" class="hidden sm:flex h-[36px] items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition" title="Zoom In">
+                <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+            <!-- Zoom Out -->
+            <button onclick="map.zoomOut()" class="hidden sm:flex h-[36px] items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 active:bg-black/10 transition" title="Zoom Out">
+                <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+            </button>
+        </div>
+
+        <!-- =====================================================================
+             APPLE MAPS 4-CARD MAP MODE PICKER + OPTIONAL CARTO KEY SETTINGS
+             ===================================================================== -->
+        <div id="map-modes-popover" class="hidden apple-sidebar-glass rounded-[16px] p-3.5 w-[288px] origin-top-right z-40 space-y-3">
+            <div class="flex items-center justify-between">
+                <span class="text-[13px] font-bold tracking-tight">Choose Map</span>
+                <div class="flex items-center gap-1 bg-black/5 dark:bg-white/10 p-0.5 rounded-lg text-[11px] font-semibold">
+                    <button onclick="setAppearanceMode('light')" id="appearance-light-btn" class="px-2 py-0.5 rounded-md bg-white dark:bg-transparent shadow-xs dark:shadow-none transition">Light</button>
+                    <button onclick="setAppearanceMode('dark')" id="appearance-dark-btn" class="px-2 py-0.5 rounded-md dark:bg-[#3A3A3C] transition">Dark</button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+                <!-- Explore Card -->
+                <button onclick="selectMapStyle('explore')" data-style="explore" class="map-style-card group text-left">
+                    <div class="h-[60px] rounded-[11px] overflow-hidden border-2 border-[#007AFF] relative bg-[#f3efe6] shadow-xs">
+                        <svg class="w-full h-full" viewBox="0 0 120 60">
+                            <rect width="120" height="60" fill="#f3efe6"/>
+                            <path d="M0,18 Q40,12 120,25 L120,0 L0,0 Z" fill="#a8d8ff"/>
+                            <rect x="14" y="28" width="34" height="22" rx="5" fill="#bce8be"/>
+                            <path d="M0,45 L120,32" stroke="#ffffff" stroke-width="5"/>
+                            <path d="M58,0 L72,60" stroke="#fcd37a" stroke-width="4.5"/>
+                        </svg>
+                    </div>
+                    <div class="text-[12px] font-semibold text-center mt-1 text-[#007AFF]">Explore</div>
+                </button>
+
+                <!-- Driving Card -->
+                <button onclick="selectMapStyle('driving')" data-style="driving" class="map-style-card group text-left">
+                    <div class="h-[60px] rounded-[11px] overflow-hidden border-2 border-transparent relative bg-[#e6e8ec] shadow-xs">
+                        <svg class="w-full h-full" viewBox="0 0 120 60">
+                            <rect width="120" height="60" fill="#e8eaee"/>
+                            <path d="M10,56 L55,8" stroke="#34C759" stroke-width="5" stroke-linecap="round"/>
+                            <path d="M55,8 L112,24" stroke="#FF9500" stroke-width="5" stroke-linecap="round"/>
+                            <path d="M22,22 L105,50" stroke="#007AFF" stroke-width="5.5" stroke-linecap="round"/>
+                            <rect x="44" y="24" width="24" height="12" rx="3" fill="#1d4ed8"/>
+                            <text x="56" y="33" font-size="7" fill="#fff" text-anchor="middle" font-weight="bold">I-95</text>
+                        </svg>
+                    </div>
+                    <div class="text-[12px] font-medium text-center mt-1 text-[#8E8E93]">Driving</div>
+                </button>
+
+                <!-- Transit Card -->
+                <button onclick="selectMapStyle('transit')" data-style="transit" class="map-style-card group text-left">
+                    <div class="h-[60px] rounded-[11px] overflow-hidden border-2 border-transparent relative bg-[#eef1f5] shadow-xs">
+                        <svg class="w-full h-full" viewBox="0 0 120 60">
+                            <rect width="120" height="60" fill="#f2f4f7"/>
+                            <path d="M0,20 L120,20" stroke="#FF3B30" stroke-width="4"/>
+                            <path d="M35,0 L35,60" stroke="#007AFF" stroke-width="4"/>
+                            <path d="M15,50 L105,10" stroke="#34C759" stroke-width="4"/>
+                            <circle cx="35" cy="20" r="4.5" fill="#fff" stroke="#1d1d1f" stroke-width="2"/>
+                            <circle cx="82" cy="20" r="4.5" fill="#fff" stroke="#1d1d1f" stroke-width="2"/>
+                        </svg>
+                    </div>
+                    <div class="text-[12px] font-medium text-center mt-1 text-[#8E8E93]">Transit</div>
+                </button>
+
+                <!-- Satellite Card -->
+                <button onclick="selectMapStyle('satellite')" data-style="satellite" class="map-style-card group text-left">
+                    <div class="h-[60px] rounded-[11px] overflow-hidden border-2 border-transparent relative bg-[#1b2e26] shadow-xs">
+                        <svg class="w-full h-full" viewBox="0 0 120 60">
+                            <rect width="120" height="60" fill="#1e352b"/>
+                            <path d="M0,16 Q50,24 120,10 L120,0 L0,0 Z" fill="#0f2537"/>
+                            <circle cx="32" cy="38" r="16" fill="#2c4c3b"/>
+                            <circle cx="84" cy="34" r="20" fill="#243e31"/>
+                            <path d="M0,46 L120,32" stroke="#8a949e" stroke-width="2.5"/>
+                        </svg>
+                    </div>
+                    <div class="text-[12px] font-medium text-center mt-1 text-[#8E8E93]">Satellite</div>
+                </button>
+            </div>
+
+            <!-- Collapsible Optional CARTO API Key Override -->
+            <div class="pt-2 border-t border-black/10 dark:border-white/10">
+                <button onclick="toggleCustomKeyDrawer()" class="w-full flex items-center justify-between text-[11px] font-semibold text-[#8E8E93] hover:text-[#1D1D1F] dark:hover:text-white transition">
+                    <span>Custom Map Tile Key (Optional)</span>
+                    <svg id="custom-key-chevron" class="w-3.5 h-3.5 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div id="custom-key-drawer" class="hidden mt-2 space-y-1.5">
+                    <p class="text-[10px] text-[#8E8E93] leading-snug">
+                        Using 100% free keyless OpenStreetMap tiles by default. Optionally paste a CARTO basemap key below:
+                    </p>
+                    <div class="flex items-center gap-1.5">
+                        <input id="carto-api-key-input" type="text" placeholder="Paste CARTO API key..." class="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-[#767680]/[0.14] text-[11px] focus:outline-none focus:ring-1 focus:ring-[#007AFF]" />
+                        <button onclick="saveCustomCartoKey()" class="px-2.5 py-1.5 rounded-lg bg-[#007AFF] text-white text-[11px] font-semibold hover:bg-[#006be0] transition">Save</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         5. BOTTOM-RIGHT APPLE MAPS BADGE (DESKTOP)
+         ========================================================================= -->
+    <div id="bottom-right-meta" class="fixed bottom-3.5 right-3.5 z-20 hidden sm:flex items-center gap-2 pointer-events-auto">
+        <div class="apple-control-pill rounded-full px-2.5 py-1 text-[11px] font-semibold tracking-tight opacity-85 flex items-center gap-1">
+            <span> Maps</span>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         6. LEFT FLOATING FROSTED-GLASS APPLE MAPS SIDEBAR / DRAGGABLE BOTTOM SHEET
+         ========================================================================= -->
+    <aside id="apple-sidebar" class="fixed bottom-0 left-0 right-0 md:top-3.5 md:bottom-3.5 md:left-3.5 md:right-auto md:w-[364px] sheet-half md:h-auto apple-sidebar-glass rounded-t-[20px] md:rounded-[16px] z-30 flex flex-col overflow-hidden">
+        
+        <!-- iOS Sheet Drag Handle Pill (Mobile Only: Tap or Swipe to Snap Peek / Half / Full) -->
+        <div id="mobile-sheet-handle" class="md:hidden w-full pt-2.5 pb-1.5 flex justify-center cursor-grab active:cursor-grabbing shrink-0 touch-none">
+            <div class="w-9 h-[4px] rounded-full bg-[#8E8E93]/45"></div>
+        </div>
+
+        <!-- Top Search Header ("Maps Search" + User Avatar Pill SN) -->
+        <div id="sidebar-search-header" class="px-3.5 pt-1 md:pt-3.5 pb-2.5 shrink-0">
+            <div class="flex items-center gap-2">
+                <div class="relative flex-1">
+                    <!-- SF Magnifying Glass -->
+                    <svg class="w-[15px] h-[15px] text-[#8E8E93] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+                    </svg>
+                    <input
+                        id="maps-search-input"
+                        type="text"
+                        placeholder="Maps Search"
+                        autocomplete="off"
+                        class="w-full pl-8 pr-8 py-[7px] rounded-[10px] bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] text-[14px] font-normal placeholder-[#8E8E93] focus:outline-none focus:ring-2 focus:ring-[#007AFF] transition"
+                    />
+                    <!-- iOS Clear (x) Circle Button -->
+                    <button id="search-clear-btn" onclick="resetSearchInput()" class="hidden absolute right-2 top-1/2 -translate-y-1/2 w-[17px] h-[17px] rounded-full bg-[#8E8E93]/60 hover:bg-[#8E8E93] text-white flex items-center justify-center transition">
+                        <svg class="w-2.5 h-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+
+                <!-- User Profile Initials Pill -->
+                <button onclick="toggleAppearanceQuick()" class="w-[32px] h-[32px] rounded-full bg-gradient-to-b from-[#8E8E93] to-[#636366] text-white text-[12px] font-semibold flex items-center justify-center shrink-0 shadow-xs hover:opacity-90 transition" title="Toggle Light / Dark Mode">
+                    SN
+                </button>
+            </div>
+        </div>
+
+        <!-- Scrollable Content Area -->
+        <div id="sidebar-scroll-area" class="flex-1 overflow-y-auto ios-scroll px-3.5 pb-6 space-y-4">
+
+            <!-- =================================================================
+                 STATE A: HOME VIEW (Favorites Row, Category Pills, Recents, Guides)
+                 ================================================================= -->
+            <div id="panel-home" class="space-y-4">
+                
+                <!-- Horizontal Favorites Row -->
+                <div>
+                    <div class="flex items-center justify-between px-1 mb-2">
+                        <span class="text-[12px] font-semibold text-[#8E8E93]">Favorites</span>
+                    </div>
+                    <div class="bg-white/75 dark:bg-[#2C2C2E]/85 rounded-[14px] p-3 shadow-xs border border-black/[0.04] dark:border-white/[0.06]">
+                        <div id="favorites-row" class="flex items-start gap-3 overflow-x-auto ios-scroll pb-0.5">
+                            <!-- Populated via JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Category Pills (Coffee, Restaurants, Parks, Transit, Gas, Hotels) -->
+                <div class="flex items-center gap-1.5 overflow-x-auto ios-scroll py-0.5">
+                    <button onclick="filterByCategory('Coffee')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#FF9500]"></span> Coffee
+                    </button>
+                    <button onclick="filterByCategory('Restaurants')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#FF3B30]"></span> Restaurants
+                    </button>
+                    <button onclick="filterByCategory('Parks')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#34C759]"></span> Parks
+                    </button>
+                    <button onclick="filterByCategory('Transit')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#007AFF]"></span> Transit
+                    </button>
+                    <button onclick="filterByCategory('Gas')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#5856D6]"></span> Gas
+                    </button>
+                    <button onclick="filterByCategory('Hotels')" class="shrink-0 px-2.5 py-1 rounded-full bg-white/85 dark:bg-[#2C2C2E] border border-black/[0.05] dark:border-white/[0.08] text-[12px] font-medium flex items-center gap-1.5 hover:bg-white dark:hover:bg-[#3A3A3C] transition">
+                        <span class="w-2 h-2 rounded-full bg-[#AF52DE]"></span> Hotels
+                    </button>
+                </div>
+
+                <!-- Inset Grouped Recents Card -->
+                <div>
+                    <div class="flex items-center justify-between px-1 mb-1.5">
+                        <span class="text-[12px] font-semibold text-[#8E8E93]">Recents</span>
+                        <button onclick="clearRecentSearches()" class="text-[12px] font-medium text-[#007AFF] dark:text-[#0A84FF] hover:underline">Clear</button>
+                    </div>
+                    <div id="recents-grouped-list" class="bg-white/75 dark:bg-[#2C2C2E]/85 rounded-[14px] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden border border-black/[0.04] dark:border-white/[0.06]">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+
+                <!-- Editorial "Guides We Love" Cards -->
+                <div>
+                    <div class="flex items-center justify-between px-1 mb-2">
+                        <span class="text-[12px] font-semibold text-[#8E8E93]">Guides We Love</span>
+                        <span class="text-[11px] font-medium text-[#8E8E93]">New York</span>
+                    </div>
+                    <div id="editorial-guides-grid" class="grid grid-cols-2 gap-2.5">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- =================================================================
+                 STATE B: SEARCH RESULTS LIST
+                 ================================================================= -->
+            <div id="panel-search-results" class="hidden space-y-2.5">
+                <div class="flex items-center justify-between px-1">
+                    <span id="search-results-title" class="text-[12px] font-semibold text-[#8E8E93]">Results</span>
+                    <button onclick="returnToHomePanel()" class="text-[12px] font-semibold text-[#007AFF] dark:text-[#0A84FF]">Cancel</button>
+                </div>
+                <div id="search-results-list" class="bg-white/80 dark:bg-[#2C2C2E]/90 rounded-[14px] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden border border-black/[0.04] dark:border-white/[0.06]">
+                    <!-- Populated via JS -->
+                </div>
+            </div>
+
+            <!-- =================================================================
+                 STATE C: AUTHENTIC APPLE MAPS PLACE CARD
+                 ================================================================= -->
+            <div id="panel-place-card" class="hidden space-y-3.5">
+                <!-- Header Row -->
+                <div class="flex items-start justify-between gap-2 pt-0.5">
+                    <div class="min-w-0">
+                        <h1 id="pc-title" class="text-[22px] font-bold tracking-tight leading-snug truncate">Central Park</h1>
+                        <div class="flex items-center flex-wrap gap-1.5 text-[13px] text-[#8E8E93] mt-0.5">
+                            <span id="pc-category">Park</span>
+                            <span>·</span>
+                            <span id="pc-distance">1.8 mi</span>
+                            <span>·</span>
+                            <span id="pc-rating-badge" class="inline-flex items-center gap-1 font-semibold text-[#1D1D1F] dark:text-[#F5F5F7]">
+                                <span>94%</span>
+                                <svg class="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+                                <span class="text-[#8E8E93] font-normal">(2,840)</span>
+                            </span>
+                        </div>
+                        <div id="pc-hours-status" class="text-[13px] font-medium mt-1">
+                            <span class="text-[#34C759]">Open</span> <span class="text-[#8E8E93]">· Closes 1:00 AM</span>
+                        </div>
+                    </div>
+
+                    <!-- Circular Close Button -->
+                    <button onclick="dismissPlaceCard()" class="w-[28px] h-[28px] rounded-full bg-[#767680]/[0.16] hover:bg-[#767680]/[0.26] flex items-center justify-center shrink-0 transition" title="Close">
+                        <svg class="w-3.5 h-3.5 text-[#8E8E93]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+
+                <!-- Action Button Row: Primary Blue Directions + Call, Website, Share, Favorite -->
+                <div class="grid grid-cols-6 gap-1.5">
+                    <button onclick="launchDirectionsForPlace()" class="col-span-2 py-2 px-2 rounded-[11px] bg-[#007AFF] hover:bg-[#006be0] active:scale-[0.98] text-white flex flex-col items-center justify-center gap-0.5 shadow-xs transition">
+                        <svg class="w-[16px] h-[16px]" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M21.71 11.29l-9-9a.996.996 0 0 0-1.41 0l-9 9a.996.996 0 0 0 0 1.41l9 9c.39.39 1.02.39 1.41 0l9-9a.996.996 0 0 0 0-1.41zM14 14.5V12h-4v3H8v-4c0-.55.45-1 1-1h5V7.5l3.5 3.5-3.5 3.5z"/>
+                        </svg>
+                        <span id="pc-drive-mins" class="text-[11px] font-semibold">12 min</span>
+                    </button>
+
+                    <button onclick="showToastBanner('Calling ' + state.activePlace.phone)" class="py-2 rounded-[11px] bg-white/80 dark:bg-[#2C2C2E] hover:bg-white dark:hover:bg-[#3A3A3C] active:scale-[0.98] flex flex-col items-center justify-center gap-0.5 text-[#007AFF] dark:text-[#0A84FF] border border-black/[0.04] dark:border-white/[0.06] transition">
+                        <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="currentColor"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.361 1.903.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.907.339 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg>
+                        <span class="text-[10px] font-medium">Call</span>
+                    </button>
+
+                    <button onclick="showToastBanner('Opening ' + state.activePlace.website)" class="py-2 rounded-[11px] bg-white/80 dark:bg-[#2C2C2E] hover:bg-white dark:hover:bg-[#3A3A3C] active:scale-[0.98] flex flex-col items-center justify-center gap-0.5 text-[#007AFF] dark:text-[#0A84FF] border border-black/[0.04] dark:border-white/[0.06] transition">
+                        <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                        <span class="text-[10px] font-medium">Web</span>
+                    </button>
+
+                    <button onclick="copyPlaceAddress()" class="py-2 rounded-[11px] bg-white/80 dark:bg-[#2C2C2E] hover:bg-white dark:hover:bg-[#3A3A3C] active:scale-[0.98] flex flex-col items-center justify-center gap-0.5 text-[#007AFF] dark:text-[#0A84FF] border border-black/[0.04] dark:border-white/[0.06] transition">
+                        <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>
+                        <span class="text-[10px] font-medium">Share</span>
+                    </button>
+
+                    <button onclick="togglePinFavoritePlace()" class="py-2 rounded-[11px] bg-white/80 dark:bg-[#2C2C2E] hover:bg-white dark:hover:bg-[#3A3A3C] active:scale-[0.98] flex flex-col items-center justify-center gap-0.5 text-[#007AFF] dark:text-[#0A84FF] border border-black/[0.04] dark:border-white/[0.06] transition">
+                        <svg class="w-[15px] h-[15px]" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span id="pc-more-label" class="text-[10px] font-medium">Fav</span>
+                    </button>
+                </div>
+
+                <!-- Interactive Look Around Street-Level Card -->
+                <div onclick="openFullLookAround()" class="relative h-[126px] rounded-[14px] overflow-hidden cursor-pointer group border border-black/10 dark:border-white/15 shadow-xs">
+                    <div id="pc-lookaround-preview" class="w-full h-full">
+                        <!-- Rendered via JS SVG Streetscape -->
+                    </div>
+                    <!-- Apple Binoculars Pill Badge -->
+                    <div class="absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded-[8px] bg-black/65 backdrop-blur-md text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-xs">
+                        <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/>
+                            <path d="M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/>
+                            <path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/>
+                        </svg>
+                        <span>Look Around</span>
+                    </div>
+                </div>
+
+                <!-- Good to Know Amenities Pills -->
+                <div class="bg-white/75 dark:bg-[#2C2C2E]/85 rounded-[14px] p-3 border border-black/[0.04] dark:border-white/[0.06]">
+                    <div class="text-[12px] font-semibold text-[#8E8E93] mb-2">Good to Know</div>
+                    <div id="pc-amenities" class="flex flex-wrap gap-1.5">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+
+                <!-- Grouped iOS Details Rows -->
+                <div class="bg-white/75 dark:bg-[#2C2C2E]/85 rounded-[14px] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden border border-black/[0.04] dark:border-white/[0.06] text-[13px]">
+                    <div class="px-3.5 py-2.5 flex items-center justify-between">
+                        <span class="text-[#8E8E93]">Hours</span>
+                        <span id="pc-detail-hours" class="font-medium">6:00 AM – 1:00 AM</span>
+                    </div>
+                    <div class="px-3.5 py-2.5 flex items-center justify-between">
+                        <span class="text-[#8E8E93]">Phone</span>
+                        <span id="pc-detail-phone" class="font-medium text-[#007AFF] dark:text-[#0A84FF]">(212) 310-6600</span>
+                    </div>
+                    <div class="px-3.5 py-2.5 flex items-center justify-between">
+                        <span class="text-[#8E8E93]">Website</span>
+                        <span id="pc-detail-web" class="font-medium text-[#007AFF] dark:text-[#0A84FF] truncate max-w-[190px]">centralparknyc.org</span>
+                    </div>
+                    <div class="px-3.5 py-2.5 flex items-center justify-between">
+                        <span class="text-[#8E8E93]">Coordinates</span>
+                        <span id="pc-detail-coords" class="font-mono text-[11px] text-[#8E8E93]">40.7812° N, 73.9665° W</span>
+                    </div>
+                    <div class="px-3.5 py-2.5 flex items-start justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="text-[#8E8E93] text-[12px]">Address</div>
+                            <div id="pc-detail-address" class="font-medium leading-snug mt-0.5">Manhattan, New York, NY 10024</div>
+                        </div>
+                        <button onclick="copyPlaceAddress()" class="px-2.5 py-1 rounded-lg bg-[#767680]/[0.14] hover:bg-[#767680]/[0.24] text-[11px] font-semibold text-[#007AFF] dark:text-[#0A84FF] shrink-0 mt-1 transition">
+                            Copy
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- =================================================================
+                 STATE D: APPLE MAPS DIRECTIONS & MULTI-ROUTE PLANNER
+                 ================================================================= -->
+            <div id="panel-directions" class="hidden space-y-3.5">
+                <!-- Top Header -->
+                <div class="flex items-center justify-between pt-0.5">
+                    <h2 class="text-[20px] font-bold tracking-tight">Directions</h2>
+                    <button onclick="closeDirectionsPanel()" class="w-[28px] h-[28px] rounded-full bg-[#767680]/[0.16] hover:bg-[#767680]/[0.26] flex items-center justify-center transition">
+                        <svg class="w-3.5 h-3.5 text-[#8E8E93]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+
+                <!-- Transport Mode Segmented Control (Drive, Walk, Transit, Cycle) -->
+                <div class="grid grid-cols-4 gap-1 p-1 rounded-[11px] bg-[#767680]/[0.14] dark:bg-[#767680]/[0.24]">
+                    <button onclick="switchTransportMode('driving')" data-mode="driving" class="transport-seg py-1.5 rounded-[8px] bg-white dark:bg-[#3A3A3C] shadow-xs flex items-center justify-center transition" title="Drive">
+                        <svg class="w-4 h-4 text-[#007AFF] dark:text-[#0A84FF]" viewBox="0 0 24 24" fill="currentColor"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>
+                    </button>
+                    <button onclick="switchTransportMode('walking')" data-mode="walking" class="transport-seg py-1.5 rounded-[8px] text-[#8E8E93] flex items-center justify-center transition" title="Walk">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M13.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM9.8 8.9L7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3C14.8 12 16.8 13 19 13v-2c-1.9 0-3.5-1-4.3-2.4l-1-1.6c-.4-.6-1-1-1.7-1-.3 0-.5.1-.8.1L6 8.3V13h2V9.6l1.8-.7"/></svg>
+                    </button>
+                    <button onclick="switchTransportMode('transit')" data-mode="transit" class="transport-seg py-1.5 rounded-[8px] text-[#8E8E93] flex items-center justify-center transition" title="Transit">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c-4 0-8 .5-8 4v9.5C4 17.43 5.57 19 7.5 19L6 20.5v.5h12v-.5L16.5 19c1.93 0 3.5-1.57 3.5-3.5V6c0-3.5-3.58-4-8-4zM7.5 17c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm3.5-6H6V6h5v5zm5.5 6c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6h-5V6h5v5z"/></svg>
+                    </button>
+                    <button onclick="switchTransportMode('cycling')" data-mode="cycling" class="transport-seg py-1.5 rounded-[8px] text-[#8E8E93] flex items-center justify-center transition" title="Cycle">
+                        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M15.5 5.5c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zM5 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5zm5.8-10l2.4-2.4.8.8c1.3 1.3 3 2.1 5.1 2.1V9c-1.5 0-2.7-.6-3.6-1.5l-1.9-1.9c-.5-.4-1-.6-1.6-.6s-1.1.2-1.4.6L7.8 8.4c-.4.4-.6.9-.6 1.4 0 .6.2 1.1.6 1.4L11 14v5h2v-6.2l-2.2-2.3zM19 12c-2.8 0-5 2.2-5 5s2.2 5 5 5 5-2.2 5-5-2.2-5-5-5zm0 8.5c-1.9 0-3.5-1.6-3.5-3.5s1.6-3.5 3.5-3.5 3.5 1.6 3.5 3.5-1.6 3.5-3.5 3.5z"/></svg>
+                    </button>
+                </div>
+
+                <!-- From / To Waypoint Card with Swap -->
+                <div class="bg-white/80 dark:bg-[#2C2C2E]/90 rounded-[14px] px-3.5 py-2.5 border border-black/[0.04] dark:border-white/[0.06] relative">
+                    <div class="flex items-center gap-2.5 py-1">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#007AFF] ring-4 ring-[#007AFF]/20 shrink-0"></span>
+                        <input id="dir-from-input" type="text" value="My Location" class="w-full bg-transparent text-[13px] font-medium focus:outline-none text-[#007AFF] dark:text-[#0A84FF]" />
+                    </div>
+                    <div class="h-[0.5px] bg-black/10 dark:bg-white/10 ml-5 my-1"></div>
+                    <div class="flex items-center gap-2.5 py-1">
+                        <span class="w-2.5 h-2.5 rounded-full bg-[#FF3B30] ring-4 ring-[#FF3B30]/20 shrink-0"></span>
+                        <input id="dir-to-input" type="text" value="Central Park" class="w-full bg-transparent text-[13px] font-semibold focus:outline-none pr-7" />
+                    </div>
+                    <button onclick="swapOriginDestination()" class="absolute right-2.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-[#767680]/[0.14] hover:bg-[#767680]/[0.24] flex items-center justify-center text-[#007AFF] dark:text-[#0A84FF] transition" title="Swap">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M7 4v16M7 4l-3 3M7 4l3 3M17 20V4M17 20l-3-3M17 20l3-3"/></svg>
+                    </button>
+                </div>
+
+                <!-- Departure Dropdown Row -->
+                <div class="flex items-center justify-between px-1">
+                    <select id="leave-now-select" onchange="recalculateRoutes()" class="bg-white/75 dark:bg-[#2C2C2E] px-2.5 py-1 rounded-lg text-[12px] font-semibold text-[#007AFF] dark:text-[#0A84FF] border border-black/[0.05] dark:border-white/[0.08] focus:outline-none">
+                        <option value="now">Leave Now</option>
+                        <option value="depart">Depart At 1:30 PM</option>
+                        <option value="arrive">Arrive By 2:00 PM</option>
+                    </select>
+                    <span class="text-[11px] text-[#8E8E93]">Tap route on map to switch</span>
+                </div>
+
+                <!-- Selectable Route Option Cards (Fastest vs Alternate) -->
+                <div id="route-options-container" class="space-y-2">
+                    <!-- Populated via JS -->
+                </div>
+
+                <!-- Step-by-Step Preview -->
+                <div class="bg-white/75 dark:bg-[#2C2C2E]/85 rounded-[14px] divide-y divide-black/[0.06] dark:divide-white/[0.08] overflow-hidden border border-black/[0.04] dark:border-white/[0.06]">
+                    <div id="route-steps-list">
+                        <!-- Populated via JS -->
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- =========================================================================
+         7. FULL-SCREEN INTERACTIVE 360° LOOK AROUND MODAL
+         ========================================================================= -->
+    <div id="lookaround-modal" class="hidden fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-3 sm:p-6">
+        <div class="relative w-full max-w-4xl h-[74vh] max-h-[540px] rounded-[22px] overflow-hidden border border-white/20 shadow-2xl select-none cursor-grab active:cursor-grabbing" id="lookaround-drag-surface">
+            
+            <!-- Draggable 360° Panoramic Street Scene -->
+            <div id="lookaround-pano-track" class="h-full w-[220%] flex transition-transform duration-75 ease-out" style="transform: translateX(-22%) scale(1);">
+                <svg class="w-full h-full" viewBox="0 0 1600 540" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="laSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3b82f6"/>
+                            <stop offset="52%" stop-color="#93c5fd"/>
+                            <stop offset="100%" stop-color="#e0f2fe"/>
+                        </linearGradient>
+                        <linearGradient id="laAsphalt" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#4b5563"/>
+                            <stop offset="100%" stop-color="#1f2937"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="1600" height="330" fill="url(#laSky)"/>
+                    <ellipse cx="280" cy="85" rx="90" ry="24" fill="#ffffff" opacity="0.65"/>
+                    <ellipse cx="860" cy="65" rx="120" ry="28" fill="#ffffff" opacity="0.6"/>
+                    <ellipse cx="1340" cy="95" rx="85" ry="22" fill="#ffffff" opacity="0.65"/>
+
+                    <rect x="40" y="120" width="140" height="210" fill="#cbd5e1" stroke="#94a3b8"/>
+                    <rect x="200" y="75" width="165" height="255" fill="#94a3b8" stroke="#64748b"/>
+                    <rect x="390" y="140" width="130" height="190" fill="#e2e8f0" stroke="#cbd5e1"/>
+                    <rect x="560" y="55" width="190" height="275" fill="#64748b" stroke="#475569"/>
+                    <rect x="780" y="110" width="155" height="220" fill="#cbd5e1" stroke="#94a3b8"/>
+                    <rect x="965" y="80" width="175" height="250" fill="#94a3b8" stroke="#64748b"/>
+                    <rect x="1170" y="130" width="145" height="200" fill="#e2e8f0" stroke="#cbd5e1"/>
+                    <rect x="1345" y="70" width="185" height="260" fill="#64748b" stroke="#475569"/>
+
+                    <g fill="#1e293b" opacity="0.35">
+                        <rect x="225" y="100" width="22" height="28"/><rect x="265" y="100" width="22" height="28"/><rect x="305" y="100" width="22" height="28"/>
+                        <rect x="225" y="145" width="22" height="28"/><rect x="265" y="145" width="22" height="28"/><rect x="305" y="145" width="22" height="28"/>
+                        <rect x="590" y="85" width="26" height="32"/><rect x="635" y="85" width="26" height="32"/><rect x="680" y="85" width="26" height="32"/>
+                        <rect x="590" y="135" width="26" height="32"/><rect x="635" y="135" width="26" height="32"/><rect x="680" y="135" width="26" height="32"/>
+                        <rect x="995" y="110" width="24" height="30"/><rect x="1040" y="110" width="24" height="30"/><rect x="1085" y="110" width="24" height="30"/>
+                    </g>
+
+                    <circle cx="185" cy="295" r="34" fill="#22c55e"/><circle cx="535" cy="290" r="38" fill="#16a34a"/>
+                    <circle cx="945" cy="295" r="35" fill="#22c55e"/><circle cx="1325" cy="292" r="36" fill="#16a34a"/>
+
+                    <rect x="0" y="325" width="1600" height="22" fill="#e5e7eb"/>
+                    <rect x="0" y="347" width="1600" height="193" fill="url(#laAsphalt)"/>
+                    <line x1="0" y1="435" x2="1600" y2="435" stroke="#facc15" stroke-width="5" stroke-dasharray="36,28"/>
+                </svg>
+            </div>
+
+            <!-- Top-Left Apple Street Pill -->
+            <div class="absolute top-4 left-4 px-3.5 py-2 rounded-[14px] bg-black/60 backdrop-blur-xl border border-white/15 text-white flex items-center gap-2.5">
+                <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="6" cy="15" r="4"/><circle cx="18" cy="15" r="4"/>
+                    <path d="M14 15a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/>
+                    <path d="M2.5 13 5 7c.7-1.3 1.4-2 3-2"/><path d="M21.5 13 19 7c-.7-1.3-1.5-2-3-2"/>
+                </svg>
+                <div>
+                    <div id="la-modal-title" class="text-[14px] font-bold leading-tight">Central Park</div>
+                    <div id="la-modal-street" class="text-[11px] text-white/75">Fifth Avenue · New York, NY</div>
+                </div>
+            </div>
+
+            <!-- Top-Right Zoom & Close Controls -->
+            <div class="absolute top-4 right-4 flex items-center gap-2">
+                <button onclick="zoomLookAround(0.15)" class="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-xl text-white flex items-center justify-center border border-white/15 transition" title="Zoom In">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button onclick="zoomLookAround(-0.15)" class="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-xl text-white flex items-center justify-center border border-white/15 transition" title="Zoom Out">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                </button>
+                <button onclick="closeFullLookAround()" class="w-9 h-9 rounded-full bg-black/60 hover:bg-black/80 backdrop-blur-xl text-white flex items-center justify-center border border-white/15 transition" title="Close">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+
+            <!-- Bottom Interactive Drag Hint & Step Forward Button -->
+            <div class="absolute bottom-4 left-1/2 -translate-x-1/2 px-4 py-2 rounded-full bg-black/60 backdrop-blur-xl border border-white/15 text-white text-[12px] font-medium flex items-center gap-3">
+                <span>Drag to pan 360°</span>
+                <button onclick="stepLookAroundForward()" class="px-2.5 py-0.5 rounded-full bg-white/20 hover:bg-white/30 text-[11px] font-semibold transition">Move Forward ↑</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================================
+         8. ADD FAVORITE SHEET MODAL
+         ========================================================================= -->
+    <div id="favorite-modal" class="hidden fixed inset-0 z-50 bg-black/45 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="apple-sidebar-glass rounded-[18px] p-4 w-full max-w-[320px] space-y-3.5">
+            <div class="flex items-center justify-between">
+                <h3 class="text-[16px] font-bold">Add Favorite</h3>
+                <button onclick="closeFavoriteModal()" class="w-6 h-6 rounded-full bg-[#767680]/20 flex items-center justify-center text-[#8E8E93]">
+                    <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="space-y-2.5">
+                <input id="new-fav-label" type="text" placeholder="Label (e.g. Gym, Studio)" class="w-full px-3 py-2 rounded-[10px] bg-[#767680]/[0.14] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]" />
+                <input id="new-fav-place" type="text" placeholder="Address or Landmark" class="w-full px-3 py-2 rounded-[10px] bg-[#767680]/[0.14] text-[13px] focus:outline-none focus:ring-2 focus:ring-[#007AFF]" />
+            </div>
+            <button onclick="confirmAddFavorite()" class="w-full py-2 rounded-[10px] bg-[#007AFF] text-white text-[14px] font-semibold hover:bg-[#006be0] transition">Save</button>
+        </div>
+    </div>
+
+    <!-- Non-Intrusive Apple Pill Toast -->
+    <div id="apple-toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-full bg-[#1C1C1E]/92 dark:bg-[#F5F5F7]/95 text-white dark:text-[#1D1D1F] text-[12px] font-semibold shadow-xl backdrop-blur-md">
+        Copied Address
+    </div>
+
+    <script>
+        // =========================================================================
+        // 1. APPLICATION STATE & CURATED LANDMARKS
+        // =========================================================================
+        const INITIAL_CENTER = [40.7580, -73.9855]; // Midtown Manhattan
+
+        const state = {
+            appearance: 'light', // 'light' | 'dark'
+            mapStyle: 'explore', // 'explore' | 'driving' | 'transit' | 'satellite'
+            customCartoKey: localStorage.getItem('apple_maps_carto_key') || '',
+            is3D: false,
+            voiceMuted: false,
+            userPos: { lat: 40.7549, lng: -73.9840, label: 'My Location' },
+            activePlace: null,
+            transportMode: 'driving',
+            routes: [],
+            selectedRouteIndex: 0,
+            isNavigating: false,
+            navStepIdx: 0,
+            favorites: [
+                { id: 'home', label: 'Home', subtitle: 'Upper West Side, NY', lat: 40.7870, lng: -73.9754, color: '#007AFF', icon: 'home' },
+                { id: 'work', label: 'Work', subtitle: 'Hudson Yards, NY', lat: 40.7538, lng: -74.0022, color: '#A2845E', icon: 'briefcase' },
+                { id: 'coffee', label: 'Coffee', subtitle: 'Blue Bottle Chelsea', lat: 40.7425, lng: -74.0061, color: '#FF9500', icon: 'coffee' }
+            ],
+            recents: [
+                {
+                    name: 'Central Park',
+                    subtitle: 'Manhattan, New York, NY',
+                    category: 'Park',
+                    pinColor: '#34C759',
+                    lat: 40.7812,
+                    lng: -73.9665,
+                    thumbsUp: '96%',
+                    reviews: '2,840',
+                    hours: '6:00 AM – 1:00 AM',
+                    phone: '(212) 310-6600',
+                    website: 'centralparknyc.org',
+                    amenities: ['Walking Trails', 'Family Friendly', 'Dog Friendly', 'Scenic Views']
+                },
+                {
+                    name: 'Grand Central Terminal',
+                    subtitle: '89 E 42nd St, New York, NY',
+                    category: 'Transit Station',
+                    pinColor: '#007AFF',
+                    lat: 40.7527,
+                    lng: -73.9772,
+                    thumbsUp: '95%',
+                    reviews: '4,120',
+                    hours: '5:15 AM – 2:00 AM',
+                    phone: '(212) 340-2583',
+                    website: 'grandcentralterminal.com',
+                    amenities: ['Subway & Rail', 'Dining Concourse', 'Wheelchair Accessible', 'Wi-Fi']
+                }
+            ]
+        };
+
+        const CURATED_PLACES = [
+            {
+                name: 'Central Park',
+                subtitle: 'Manhattan, New York, NY 10024',
+                category: 'Park',
+                filterTag: 'Parks',
+                pinColor: '#34C759',
+                lat: 40.7812,
+                lng: -73.9665,
+                thumbsUp: '96%',
+                reviews: '2,840',
+                hours: '6:00 AM – 1:00 AM',
+                phone: '(212) 310-6600',
+                website: 'centralparknyc.org',
+                amenities: ['Walking Trails', 'Family Friendly', 'Scenic Views', 'Restrooms']
+            },
+            {
+                name: 'Grand Central Terminal',
+                subtitle: '89 E 42nd St, New York, NY',
+                category: 'Transit Station',
+                filterTag: 'Transit',
+                pinColor: '#007AFF',
+                lat: 40.7527,
+                lng: -73.9772,
+                thumbsUp: '95%',
+                reviews: '4,120',
+                hours: '5:15 AM – 2:00 AM',
+                phone: '(212) 340-2583',
+                website: 'grandcentralterminal.com',
+                amenities: ['Subway & Metro-North', 'Dining Concourse', 'Apple Store', 'Accessible']
+            },
+            {
+                name: 'Apple Fifth Avenue',
+                subtitle: '767 5th Ave, New York, NY 10153',
+                category: 'Electronics Store',
+                filterTag: 'Coffee',
+                pinColor: '#007AFF',
+                lat: 40.7638,
+                lng: -73.9729,
+                thumbsUp: '97%',
+                reviews: '3,910',
+                hours: 'Open 24 Hours',
+                phone: '(212) 336-1440',
+                website: 'apple.com/retail/fifthavenue',
+                amenities: ['Open 24 Hours', 'Genius Bar', 'Apple Pay', 'Wheelchair Accessible']
+            },
+            {
+                name: 'Empire State Building',
+                subtitle: '20 W 34th St, New York, NY 10001',
+                category: 'Landmark',
+                filterTag: 'Parks',
+                pinColor: '#FF3B30',
+                lat: 40.7484,
+                lng: -73.9857,
+                thumbsUp: '94%',
+                reviews: '5,290',
+                hours: '9:00 AM – 12:00 AM',
+                phone: '(212) 736-3100',
+                website: 'esbnyc.com',
+                amenities: ['86th Floor Observatory', 'Timed Tickets', 'Gift Shop', 'Accessible']
+            },
+            {
+                name: 'Brooklyn Bridge',
+                subtitle: 'Brooklyn Bridge, New York, NY 10038',
+                category: 'Historic Bridge',
+                filterTag: 'Parks',
+                pinColor: '#34C759',
+                lat: 40.7061,
+                lng: -73.9969,
+                thumbsUp: '96%',
+                reviews: '4,680',
+                hours: 'Open 24 Hours',
+                phone: '(212) 639-9675',
+                website: 'nyc.gov',
+                amenities: ['Pedestrian Walkway', 'Bike Lane', 'Scenic Views']
+            },
+            {
+                name: 'Times Square',
+                subtitle: 'Manhattan, NY 10036',
+                category: 'Plaza',
+                filterTag: 'Transit',
+                pinColor: '#FF9500',
+                lat: 40.7580,
+                lng: -73.9855,
+                thumbsUp: '91%',
+                reviews: '6,150',
+                hours: 'Open 24 Hours',
+                phone: '(212) 768-1560',
+                website: 'timessquarenyc.org',
+                amenities: ['Pedestrian Plaza', 'Subway Hub', 'Theater District']
+            },
+            {
+                name: 'Blue Bottle Coffee',
+                subtitle: '450 W 15th St, Chelsea, NY',
+                category: 'Coffee Shop',
+                filterTag: 'Coffee',
+                pinColor: '#FF9500',
+                lat: 40.7425,
+                lng: -74.0061,
+                thumbsUp: '92%',
+                reviews: '865',
+                hours: '6:30 AM – 7:00 PM',
+                phone: '(510) 653-3394',
+                website: 'bluebottlecoffee.com',
+                amenities: ['Pour-Over Bar', 'Apple Pay', 'Takeout', 'Pastries']
+            },
+            {
+                name: 'Le Bernardin',
+                subtitle: '155 W 51st St, Midtown, NY',
+                category: 'Seafood Restaurant',
+                filterTag: 'Restaurants',
+                pinColor: '#FF3B30',
+                lat: 40.7614,
+                lng: -73.9818,
+                thumbsUp: '97%',
+                reviews: '1,590',
+                hours: '12:00 PM – 10:30 PM',
+                phone: '(212) 554-1515',
+                website: 'le-bernardin.com',
+                amenities: ['Reservations Required', 'Fine Dining', 'Full Bar', 'Valet Parking']
+            },
+            {
+                name: 'Mobil Fuel Station',
+                subtitle: '309 11th Ave, New York, NY 10001',
+                category: 'Gas Station',
+                filterTag: 'Gas',
+                pinColor: '#5856D6',
+                lat: 40.7524,
+                lng: -74.0049,
+                thumbsUp: '88%',
+                reviews: '310',
+                hours: 'Open 24 Hours',
+                phone: '(212) 564-8210',
+                website: 'exxon.com',
+                amenities: ['24-Hour Fuel', 'Apple Pay', 'Convenience Store', 'Air Pump']
+            },
+            {
+                name: 'The Plaza Hotel',
+                subtitle: '768 5th Ave, New York, NY 10019',
+                category: 'Luxury Hotel',
+                filterTag: 'Hotels',
+                pinColor: '#AF52DE',
+                lat: 40.7645,
+                lng: -73.9744,
+                thumbsUp: '95%',
+                reviews: '2,140',
+                hours: 'Check-in 3:00 PM',
+                phone: '(212) 759-3000',
+                website: 'theplazany.com',
+                amenities: ['Spa & Wellness', 'Fine Dining', 'Valet Parking', 'Concierge']
+            }
+        ];
+
+        const EDITORIAL_GUIDES = [
+            {
+                id: 'guide-coffee',
+                title: 'Essential NYC Coffee',
+                curator: 'Apple Maps Editors',
+                count: 5,
+                tag: 'Coffee',
+                bgSvg: `<svg class="w-full h-full" viewBox="0 0 180 120" preserveAspectRatio="none"><defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#92400e"/><stop offset="100%" stop-color="#451a03"/></linearGradient></defs><rect width="180" height="120" fill="url(#g1)"/><circle cx="135" cy="30" r="42" fill="#f59e0b" opacity="0.25"/><circle cx="40" cy="95" r="35" fill="#fbbf24" opacity="0.18"/></svg>`
+            },
+            {
+                id: 'guide-parks',
+                title: 'Iconic NYC Landmarks',
+                curator: 'New York Guide',
+                count: 6,
+                tag: 'Parks',
+                bgSvg: `<svg class="w-full h-full" viewBox="0 0 180 120" preserveAspectRatio="none"><defs><linearGradient id="g2" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#065f46"/><stop offset="100%" stop-color="#022c22"/></linearGradient></defs><rect width="180" height="120" fill="url(#g2)"/><circle cx="140" cy="25" r="45" fill="#34d399" opacity="0.22"/><path d="M0,120 Q80,75 180,105 L180,120 Z" fill="#10b981" opacity="0.25"/></svg>`
+            }
+        ];
+
+        // =========================================================================
+        // 2. KEYLESS LEAFLET MAP INITIALIZATION (ZERO CARTO WATERMARK)
+        // =========================================================================
+        const map = L.map('map', {
+            center: INITIAL_CENTER,
+            zoom: 14,
+            zoomControl: false,
+            attributionControl: false
+        });
+
+        const KEYLESS_OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+        const KEYLESS_ESRI_SATELLITE_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+
+        function getActiveTileUrl() {
+            if (state.mapStyle === 'satellite') {
+                return KEYLESS_ESRI_SATELLITE_URL;
+            }
+            // Only use CARTO if user explicitly entered their own API key
+            if (state.customCartoKey && state.customCartoKey.trim().length > 0) {
+                const variant = state.appearance === 'dark' ? 'dark_all' : 'rastertiles/voyager';
+                return `https://{s}.basemaps.cartocdn.com/${variant}/{z}/{x}/{y}.png?key=${encodeURIComponent(state.customCartoKey.trim())}`;
+            }
+            // Default 100% keyless OpenStreetMap tiles
+            return KEYLESS_OSM_URL;
+        }
+
+        let tileLayer = L.tileLayer(getActiveTileUrl(), {
+            maxZoom: 19
+        }).addTo(map);
+
+        const trafficLayerGroup = L.layerGroup();
+        const transitLayerGroup = L.layerGroup();
+        const routeLayerGroup = L.layerGroup().addTo(map);
+
+        let userPuckMarker = null;
+        let selectedBalloonMarker = null;
+
+        // Render Apple's signature blue pulsing location puck
+        function renderUserLocationPuck() {
+            if (userPuckMarker) map.removeLayer(userPuckMarker);
+            const puckIcon = L.divIcon({
+                className: 'apple-user-puck',
+                html: `<div class="apple-puck-container"><div class="apple-puck-halo"></div><div class="apple-puck-dot"></div></div>`,
+                iconSize: [22, 22],
+                iconAnchor: [11, 11]
+            });
+            userPuckMarker = L.marker([state.userPos.lat, state.userPos.lng], {
+                icon: puckIcon,
+                zIndexOffset: 900
+            }).addTo(map);
+        }
+        renderUserLocationPuck();
+
+        // Attempt live geolocation quietly
+        if ('geolocation' in navigator) {
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    state.userPos = { lat: pos.coords.latitude, lng: pos.coords.longitude, label: 'My Location' };
+                    renderUserLocationPuck();
+                },
+                () => {},
+                { timeout: 4500 }
+            );
+        }
+
+        // Click anywhere on map to drop an Apple Maps balloon pin & reverse geocode
+        map.on('click', async (e) => {
+            if (state.isNavigating) return;
+            const { lat, lng } = e.latlng;
+            const dropped = {
+                name: 'Dropped Pin',
+                subtitle: `${lat.toFixed(4)}° N, ${Math.abs(lng).toFixed(4)}° W`,
+                category: 'Marked Location',
+                pinColor: '#FF3B30',
+                lat,
+                lng,
+                thumbsUp: '94%',
+                reviews: '420',
+                hours: 'Open 24 Hours',
+                phone: 'Not Available',
+                website: 'maps.apple.com',
+                amenities: ['Dropped Pin', 'Look Around Available']
+            };
+            openPlaceCard(dropped, false);
+
+            try {
+                const resp = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}`);
+                if (resp.ok) {
+                    const info = await resp.json();
+                    if (info && info.display_name && state.activePlace && state.activePlace.lat === lat) {
+                        const parts = info.display_name.split(',');
+                        dropped.name = parts[0].trim();
+                        dropped.subtitle = parts.slice(1, 3).join(',').trim();
+                        document.getElementById('pc-title').textContent = dropped.name;
+                        document.getElementById('pc-detail-address').textContent = info.display_name;
+                    }
+                }
+            } catch (_) {}
+        });
+
+        // =========================================================================
+        // 3. MAP STYLE, APPEARANCE, CUSTOM KEY, 3D TILT & COMPASS CONTROLS
+        // =========================================================================
+        function applyMapTilesAndLayers() {
+            map.removeLayer(tileLayer);
+            map.removeLayer(trafficLayerGroup);
+            map.removeLayer(transitLayerGroup);
+
+            const stage = document.getElementById('map-stage');
+            stage.classList.remove('map-mode-standard', 'map-mode-driving', 'map-mode-transit', 'map-mode-satellite');
+
+            if (state.mapStyle === 'satellite') {
+                stage.classList.add('map-mode-satellite');
+            } else if (state.mapStyle === 'driving') {
+                stage.classList.add('map-mode-driving');
+                renderTrafficOverlay();
+                trafficLayerGroup.addTo(map);
+            } else if (state.mapStyle === 'transit') {
+                stage.classList.add('map-mode-transit');
+                renderTransitLinesOverlay();
+                transitLayerGroup.addTo(map);
+            } else {
+                stage.classList.add('map-mode-standard');
+            }
+
+            tileLayer = L.tileLayer(getActiveTileUrl(), {
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        function renderTrafficOverlay() {
+            trafficLayerGroup.clearLayers();
+            const segments = [
+                { coords: [[40.742, -73.992], [40.768, -73.981]], color: '#34C759' },
+                { coords: [[40.752, -74.006], [40.748, -73.972]], color: '#FF9500' },
+                { coords: [[40.758, -73.990], [40.763, -73.975]], color: '#FF3B30' }
+            ];
+            segments.forEach(seg => {
+                L.polyline(seg.coords, { color: seg.color, weight: 4.5, opacity: 0.85, lineCap: 'round' }).addTo(trafficLayerGroup);
+            });
+        }
+
+        function renderTransitLinesOverlay() {
+            transitLayerGroup.clearLayers();
+            const subwayLines = [
+                { coords: [[40.735, -73.991], [40.7527, -73.9772], [40.778, -73.956]], color: '#34C759' },
+                { coords: [[40.732, -74.000], [40.7506, -73.9935], [40.775, -73.982]], color: '#007AFF' },
+                { coords: [[40.755, -74.002], [40.7536, -73.9832], [40.7527, -73.9772]], color: '#AF52DE' }
+            ];
+            subwayLines.forEach(line => {
+                L.polyline(line.coords, { color: line.color, weight: 5, opacity: 0.9 }).addTo(transitLayerGroup);
+            });
+        }
+
+        function toggleMapModesPopover() {
+            document.getElementById('map-modes-popover').classList.toggle('hidden');
+        }
+
+        function toggleCustomKeyDrawer() {
+            const drawer = document.getElementById('custom-key-drawer');
+            const chev = document.getElementById('custom-key-chevron');
+            drawer.classList.toggle('hidden');
+            chev.classList.toggle('rotate-180');
+        }
+
+        function saveCustomCartoKey() {
+            const val = document.getElementById('carto-api-key-input').value.trim();
+            state.customCartoKey = val;
+            if (val) {
+                localStorage.setItem('apple_maps_carto_key', val);
+                showToastBanner('Saved Custom CARTO Key');
+            } else {
+                localStorage.removeItem('apple_maps_carto_key');
+                showToastBanner('Using Keyless OpenStreetMap');
+            }
+            applyMapTilesAndLayers();
+        }
+
+        function selectMapStyle(style) {
+            state.mapStyle = style;
+            document.querySelectorAll('.map-style-card').forEach(card => {
+                const isSelected = card.dataset.style === style;
+                const box = card.querySelector('div:first-child');
+                const label = card.querySelector('div:last-child');
+                box.classList.toggle('border-[#007AFF]', isSelected);
+                box.classList.toggle('border-transparent', !isSelected);
+                label.classList.toggle('text-[#007AFF]', isSelected);
+                label.classList.toggle('font-semibold', isSelected);
+                label.classList.toggle('text-[#8E8E93]', !isSelected);
+            });
+            applyMapTilesAndLayers();
+            document.getElementById('map-modes-popover').classList.add('hidden');
+        }
+
+        function setAppearanceMode(mode) {
+            state.appearance = mode;
+            document.documentElement.classList.toggle('dark', mode === 'dark');
+            const lightBtn = document.getElementById('appearance-light-btn');
+            const darkBtn = document.getElementById('appearance-dark-btn');
+            if (mode === 'dark') {
+                darkBtn.classList.add('bg-[#3A3A3C]', 'text-white', 'shadow-xs');
+                lightBtn.classList.remove('bg-white', 'shadow-xs');
+            } else {
+                lightBtn.classList.add('bg-white', 'shadow-xs');
+                darkBtn.classList.remove('bg-[#3A3A3C]', 'text-white', 'shadow-xs');
+            }
+            applyMapTilesAndLayers();
+        }
+
+        function toggleAppearanceQuick() {
+            setAppearanceMode(state.appearance === 'dark' ? 'light' : 'dark');
+        }
+
+        function trackUserLocation() {
+            map.flyTo([state.userPos.lat, state.userPos.lng], 15, { duration: 1.0 });
+        }
+
+        function toggle3DView() {
+            state.is3D = !state.is3D;
+            const stage = document.getElementById('map-stage');
+            const btn = document.getElementById('btn-3d-mode');
+            stage.classList.toggle('tilt-3d', state.is3D);
+            btn.classList.toggle('text-[#007AFF]', state.is3D);
+            btn.textContent = state.is3D ? '2D' : '3D';
+            setTimeout(() => map.invalidateSize(), 360);
+        }
+
+        function resetNorthCompass() {
+            if (state.is3D) toggle3DView();
+            const needle = document.getElementById('compass-needle');
+            needle.style.transform = 'rotate(0deg)';
+            showToastBanner('Oriented North');
+        }
+
+        map.on('move', () => {
+            const c = map.getCenter();
+            const subtleAngle = ((c.lng - INITIAL_CENTER[1]) * 180) % 35;
+            document.getElementById('compass-needle').style.transform = `rotate(${subtleAngle.toFixed(1)}deg)`;
+        });
+
+        // =========================================================================
+        // 4. RESPONSIVE MOBILE BOTTOM SHEET DRAG & SNAP STATES (PEEK / HALF / FULL)
+        // =========================================================================
+        const sidebarEl = document.getElementById('apple-sidebar');
+        const sheetHandle = document.getElementById('mobile-sheet-handle');
+        let sheetSnapState = 'half'; // 'peek' | 'half' | 'full'
+        let sheetDragStartY = 0;
+
+        function setMobileSheetSnap(snap) {
+            sheetSnapState = snap;
+            sidebarEl.classList.remove('sheet-peek', 'sheet-half', 'sheet-full');
+            sidebarEl.classList.add(`sheet-${snap}`);
+        }
+
+        sheetHandle.addEventListener('click', () => {
+            const next = sheetSnapState === 'peek' ? 'half' : sheetSnapState === 'half' ? 'full' : 'peek';
+            setMobileSheetSnap(next);
+        });
+
+        sheetHandle.addEventListener('touchstart', (e) => {
+            sheetDragStartY = e.touches[0].clientY;
+        }, { passive: true });
+
+        sheetHandle.addEventListener('touchend', (e) => {
+            const dy = e.changedTouches[0].clientY - sheetDragStartY;
+            if (Math.abs(dy) < 18) return;
+            if (dy < 0) {
+                // Dragged Up
+                setMobileSheetSnap(sheetSnapState === 'peek' ? 'half' : 'full');
+            } else {
+                // Dragged Down
+                setMobileSheetSnap(sheetSnapState === 'full' ? 'half' : 'peek');
+            }
+        }, { passive: true });
+
+        function showSidebarPanel(panelId) {
+            ['panel-home', 'panel-search-results', 'panel-place-card', 'panel-directions'].forEach(id => {
+                document.getElementById(id).classList.toggle('hidden', id !== panelId);
+            });
+            document.getElementById('sidebar-search-header').classList.toggle('hidden', panelId === 'panel-directions');
+            if (sheetSnapState === 'peek') {
+                setMobileSheetSnap('half');
+            }
+        }
+
+        function returnToHomePanel() {
+            clearSelectedPin();
+            routeLayerGroup.clearLayers();
+            showSidebarPanel('panel-home');
+        }
+
+        // =========================================================================
+        // 5. FAVORITES, RECENTS & GUIDES RENDERING
+        // =========================================================================
+        function getAppleGlyphSvg(type) {
+            if (type === 'home') {
+                return `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 3L2 12h3v8h6v-6h2v6h6v-8h3L12 3z"/></svg>`;
+            }
+            if (type === 'briefcase') {
+                return `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M20 7h-4V5c0-1.1-.9-2-2-2h-4c-1.1 0-2 .9-2 2v2H4c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-6 0h-4V5h4v2z"/></svg>`;
+            }
+            if (type === 'coffee') {
+                return `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M18 8h1a4 4 0 0 1 0 8h-1v1a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4V8h14zm1 6a2 2 0 0 0 0-4h-1v4h1z"/></svg>`;
+            }
+            return `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>`;
+        }
+
+        function renderHomePanel() {
+            const favRow = document.getElementById('favorites-row');
+            const favItemsHtml = state.favorites.map(fav => `
+                <button onclick='openFavoritePlace(${JSON.stringify(fav).replace(/'/g, "&#39;")})' class="flex flex-col items-center gap-1.5 w-[64px] shrink-0 group">
+                    <div class="w-[48px] h-[48px] rounded-full text-white flex items-center justify-center shadow-xs group-hover:scale-105 active:scale-95 transition" style="background:${fav.color}">
+                        ${getAppleGlyphSvg(fav.icon)}
+                    </div>
+                    <span class="text-[11px] font-medium truncate w-full text-center">${fav.label}</span>
+                </button>
+            `).join('');
+
+            const addBtnHtml = `
+                <button onclick="openFavoriteModal()" class="flex flex-col items-center gap-1.5 w-[64px] shrink-0 group">
+                    <div class="w-[48px] h-[48px] rounded-full bg-[#767680]/[0.14] dark:bg-[#767680]/[0.26] text-[#007AFF] dark:text-[#0A84FF] flex items-center justify-center group-hover:scale-105 active:scale-95 transition">
+                        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+                    </div>
+                    <span class="text-[11px] font-medium text-[#8E8E93]">Add</span>
+                </button>
+            `;
+            favRow.innerHTML = favItemsHtml + addBtnHtml;
+
+            const recentsEl = document.getElementById('recents-grouped-list');
+            if (state.recents.length === 0) {
+                recentsEl.innerHTML = `<div class="py-5 text-center text-[12px] text-[#8E8E93]">No Recent Searches</div>`;
+            } else {
+                recentsEl.innerHTML = state.recents.map(item => `
+                    <button onclick='openPlaceCard(${JSON.stringify(item).replace(/'/g, "&#39;")})' class="w-full px-3 py-2.5 flex items-center gap-3 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-left transition">
+                        <div class="w-[30px] h-[30px] rounded-full bg-[#767680]/[0.14] flex items-center justify-center shrink-0 text-[#8E8E93]">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-[14px] font-medium truncate">${item.name}</div>
+                            <div class="text-[12px] text-[#8E8E93] truncate">${item.subtitle}</div>
+                        </div>
+                        <svg class="w-3.5 h-3.5 text-[#C7C7CC] dark:text-[#636366] shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><polyline points="9 18 15 12 9 6"/></svg>
+                    </button>
+                `).join('');
+            }
+
+            const guidesEl = document.getElementById('editorial-guides-grid');
+            guidesEl.innerHTML = EDITORIAL_GUIDES.map(g => `
+                <button onclick="openEditorialGuide('${g.tag}', '${g.title}')" class="relative h-[112px] rounded-[14px] overflow-hidden text-left text-white shadow-xs group">
+                    <div class="absolute inset-0 group-hover:scale-105 transition-transform duration-500">${g.bgSvg}</div>
+                    <div class="relative z-10 h-full p-3 flex flex-col justify-between bg-gradient-to-t from-black/65 via-black/15 to-transparent">
+                        <span class="text-[10px] font-bold uppercase tracking-wider text-white/80">${g.count} Places</span>
+                        <div>
+                            <div class="text-[13px] font-bold leading-tight">${g.title}</div>
+                            <div class="text-[10px] text-white/75 mt-0.5">${g.curator}</div>
+                        </div>
+                    </div>
+                </button>
+            `).join('');
+        }
+
+        function openFavoritePlace(fav) {
+            openPlaceCard({
+                name: fav.label,
+                subtitle: fav.subtitle,
+                category: 'Favorite',
+                pinColor: fav.color,
+                lat: fav.lat,
+                lng: fav.lng,
+                thumbsUp: '99%',
+                reviews: 'Pinned',
+                hours: 'Always Accessible',
+                phone: 'Saved Favorite',
+                website: 'maps.apple.com',
+                amenities: ['Pinned Favorite', 'Quick Route']
+            });
+        }
+
+        function openFavoriteModal() {
+            document.getElementById('favorite-modal').classList.remove('hidden');
+        }
+        function closeFavoriteModal() {
+            document.getElementById('favorite-modal').classList.add('hidden');
+        }
+        function confirmAddFavorite() {
+            const label = document.getElementById('new-fav-label').value.trim();
+            const place = document.getElementById('new-fav-place').value.trim();
+            if (!label) return;
+            state.favorites.push({
+                id: 'fav-' + Date.now(),
+                label,
+                subtitle: place || 'New York, NY',
+                lat: state.userPos.lat + (Math.random() - 0.5) * 0.018,
+                lng: state.userPos.lng + (Math.random() - 0.5) * 0.018,
+                color: '#5856D6',
+                icon: 'star'
+            });
+            document.getElementById('new-fav-label').value = '';
+            document.getElementById('new-fav-place').value = '';
+            closeFavoriteModal();
+            renderHomePanel();
+            showToastBanner(`Added ${label} to Favorites`);
+        }
+
+        function clearRecentSearches() {
+            state.recents = [];
+            renderHomePanel();
+        }
+
+        // =========================================================================
+        // 6. REAL GEOCODING SEARCH (NOMINATIM + INSTANT CURATED FALLBACK)
+        // =========================================================================
+        const searchInput = document.getElementById('maps-search-input');
+        let searchTimer = null;
+
+        searchInput.addEventListener('focus', () => {
+            if (sheetSnapState === 'peek') setMobileSheetSnap('half');
+        });
+
+        searchInput.addEventListener('input', (e) => {
+            const val = e.target.value.trim();
+            document.getElementById('search-clear-btn').classList.toggle('hidden', !val);
+            clearTimeout(searchTimer);
+            if (!val) {
+                returnToHomePanel();
+                return;
+            }
+            searchTimer = setTimeout(() => executeSearchQuery(val), 320);
+        });
+
+        function resetSearchInput() {
+            searchInput.value = '';
+            document.getElementById('search-clear-btn').classList.add('hidden');
+            returnToHomePanel();
+        }
+
+        function filterByCategory(tag) {
+            searchInput.value = tag;
+            document.getElementById('search-clear-btn').classList.remove('hidden');
+            const filtered = CURATED_PLACES.filter(p => p.filterTag === tag);
+            renderSearchResultsList(filtered, `${tag} Nearby`);
+        }
+
+        function openEditorialGuide(tag, title) {
+            const filtered = CURATED_PLACES.filter(p => p.filterTag === tag);
+            renderSearchResultsList(filtered, title);
+        }
+
+        async function executeSearchQuery(query) {
+            const q = query.toLowerCase();
+            const localHits = CURATED_PLACES.filter(p =>
+                p.name.toLowerCase().includes(q) ||
+                p.category.toLowerCase().includes(q) ||
+                p.subtitle.toLowerCase().includes(q)
+            );
+
+            try {
+                const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(query)}&limit=6`);
+                if (res.ok) {
+                    const rows = await res.json();
+                    const remoteHits = rows.map(r => {
+                        const segs = r.display_name.split(',');
+                        return {
+                            name: segs[0].trim(),
+                            subtitle: segs.slice(1, 3).join(',').trim() || 'Search Result',
+                            category: r.type ? r.type.replace(/_/g, ' ') : 'Place',
+                            pinColor: '#FF3B30',
+                            lat: parseFloat(r.lat),
+                            lng: parseFloat(r.lon),
+                            thumbsUp: '94%',
+                            reviews: '640',
+                            hours: 'Open Today',
+                            phone: '(212) 555-0194',
+                            website: 'maps.apple.com',
+                            amenities: ['Apple Pay', 'Wheelchair Accessible']
+                        };
+                    });
+                    renderSearchResultsList([...localHits, ...remoteHits], `Results for "${query}"`);
+                    return;
+                }
+            } catch (_) {}
+
+            renderSearchResultsList(localHits, `Results for "${query}"`);
+        }
+
+        function renderSearchResultsList(items, heading) {
+            showSidebarPanel('panel-search-results');
+            document.getElementById('search-results-title').textContent = heading;
+            const container = document.getElementById('search-results-list');
+
+            if (!items || items.length === 0) {
+                container.innerHTML = `<div class="p-6 text-center text-[13px] text-[#8E8E93]">No Results Found</div>`;
+                return;
+            }
+
+            container.innerHTML = items.map(place => {
+                const miles = computeMiles(state.userPos.lat, state.userPos.lng, place.lat, place.lng);
+                return `
+                    <button onclick='openPlaceCard(${JSON.stringify(place).replace(/'/g, "&#39;")})' class="w-full px-3.5 py-3 flex items-center gap-3 hover:bg-black/[0.03] dark:hover:bg-white/[0.04] text-left transition">
+                        <div class="w-8 h-8 rounded-full text-white flex items-center justify-center shrink-0 shadow-xs" style="background:${place.pinColor || '#FF3B30'}">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div class="text-[14px] font-semibold truncate">${place.name}</div>
+                            <div class="text-[12px] text-[#8E8E93] truncate">${place.category} · ${place.subtitle}</div>
+                        </div>
+                        <div class="text-[12px] font-medium text-[#8E8E93] shrink-0">${miles} mi</div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 7. APPLE BALLOON TEARDROP PIN & PLACE CARD
+        // =========================================================================
+        function clearSelectedPin() {
+            if (selectedBalloonMarker) {
+                map.removeLayer(selectedBalloonMarker);
+                selectedBalloonMarker = null;
+            }
+        }
+
+        function dropAppleBalloonPin(place) {
+            clearSelectedPin();
+            const color = place.pinColor || '#FF3B30';
+            const icon = L.divIcon({
+                className: 'apple-balloon-marker',
+                html: `
+                    <div class="apple-balloon-wrap">
+                        <div class="apple-balloon-circle" style="background:${color}">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/></svg>
+                        </div>
+                        <div class="apple-balloon-stem"></div>
+                        <div class="apple-balloon-shadow"></div>
+                    </div>
+                `,
+                iconSize: [44, 54],
+                iconAnchor: [22, 50]
+            });
+            selectedBalloonMarker = L.marker([place.lat, place.lng], { icon, zIndexOffset: 850 }).addTo(map);
+        }
+
+        function openPlaceCard(place, fly = true) {
+            state.activePlace = place;
+            dropAppleBalloonPin(place);
+
+            if (fly) {
+                map.flyTo([place.lat, place.lng], 15, { duration: 1.05 });
+            }
+
+            if (!state.recents.some(r => r.name === place.name)) {
+                state.recents.unshift(place);
+                if (state.recents.length > 5) state.recents.pop();
+                renderHomePanel();
+            }
+
+            const miles = computeMiles(state.userPos.lat, state.userPos.lng, place.lat, place.lng);
+            const driveMins = Math.max(2, Math.round(parseFloat(miles) * 3.8));
+
+            document.getElementById('pc-title').textContent = place.name;
+            document.getElementById('pc-category').textContent = place.category;
+            document.getElementById('pc-distance').textContent = `${miles} mi`;
+            document.getElementById('pc-drive-mins').textContent = `${driveMins} min`;
+            document.getElementById('pc-rating-badge').innerHTML = `
+                <span>${place.thumbsUp || '94%'}</span>
+                <svg class="w-3.5 h-3.5 text-[#007AFF] dark:text-[#0A84FF]" viewBox="0 0 24 24" fill="currentColor"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>
+                <span class="text-[#8E8E93] font-normal">(${place.reviews || '1,240'})</span>
+            `;
+
+            document.getElementById('pc-detail-hours').textContent = place.hours || 'Open Today';
+            document.getElementById('pc-detail-phone').textContent = place.phone || '(212) 555-0148';
+            document.getElementById('pc-detail-web').textContent = place.website || 'maps.apple.com';
+            document.getElementById('pc-detail-coords').textContent = `${place.lat.toFixed(4)}° N, ${Math.abs(place.lng).toFixed(4)}° W`;
+            document.getElementById('pc-detail-address').textContent = `${place.name}, ${place.subtitle}`;
+
+            const amenities = place.amenities || ['Apple Pay', 'Wheelchair Accessible', 'Outdoor Seating'];
+            document.getElementById('pc-amenities').innerHTML = amenities.map(a => `
+                <span class="px-2.5 py-1 rounded-full bg-[#767680]/[0.12] dark:bg-[#767680]/[0.24] text-[11px] font-medium">${a}</span>
+            `).join('');
+
+            document.getElementById('pc-lookaround-preview').innerHTML = `
+                <svg class="w-full h-full group-hover:scale-105 transition-transform duration-500" viewBox="0 0 360 126" preserveAspectRatio="none">
+                    <defs>
+                        <linearGradient id="miniSky" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="0%" stop-color="#3b82f6"/>
+                            <stop offset="100%" stop-color="#bae6fd"/>
+                        </linearGradient>
+                    </defs>
+                    <rect width="360" height="82" fill="url(#miniSky)"/>
+                    <rect x="20" y="25" width="55" height="57" fill="#94a3b8"/>
+                    <rect x="88" y="14" width="70" height="68" fill="#64748b"/>
+                    <rect x="175" y="28" width="60" height="54" fill="#cbd5e1"/>
+                    <rect x="252" y="18" width="78" height="64" fill="#475569"/>
+                    <circle cx="166" cy="70" r="14" fill="#22c55e"/>
+                    <rect x="0" y="82" width="360" height="44" fill="#374151"/>
+                    <line x1="0" y1="104" x2="360" y2="104" stroke="#facc15" stroke-width="2" stroke-dasharray="14,10"/>
+                </svg>
+            `;
+
+            const isFav = state.favorites.some(f => f.label === place.name);
+            document.getElementById('pc-more-label').textContent = isFav ? 'Saved' : 'Fav';
+
+            showSidebarPanel('panel-place-card');
+        }
+
+        function dismissPlaceCard() {
+            clearSelectedPin();
+            showSidebarPanel('panel-home');
+        }
+
+        function togglePinFavoritePlace() {
+            if (!state.activePlace) return;
+            const idx = state.favorites.findIndex(f => f.label === state.activePlace.name);
+            if (idx > -1) {
+                state.favorites.splice(idx, 1);
+                document.getElementById('pc-more-label').textContent = 'Fav';
+                showToastBanner('Removed from Favorites');
+            } else {
+                state.favorites.push({
+                    id: 'fav-' + Date.now(),
+                    label: state.activePlace.name,
+                    subtitle: state.activePlace.subtitle,
+                    lat: state.activePlace.lat,
+                    lng: state.activePlace.lng,
+                    color: state.activePlace.pinColor || '#007AFF',
+                    icon: 'star'
+                });
+                document.getElementById('pc-more-label').textContent = 'Saved';
+                showToastBanner('Saved to Favorites');
+            }
+            renderHomePanel();
+        }
+
+        function copyPlaceAddress() {
+            if (!state.activePlace) return;
+            const txt = `${state.activePlace.name}, ${state.activePlace.subtitle}`;
+            const tmp = document.createElement('textarea');
+            tmp.value = txt;
+            document.body.appendChild(tmp);
+            tmp.select();
+            document.execCommand('copy');
+            document.body.removeChild(tmp);
+            showToastBanner('Copied Address');
+        }
+
+        // =========================================================================
+        // 8. FULL-SCREEN DRAGGABLE 360° LOOK AROUND MODAL
+        // =========================================================================
+        let panoPercent = -22;
+        let panoZoom = 1;
+        let isDraggingPano = false;
+        let dragStartX = 0;
+
+        function updateLookAroundTransform() {
+            document.getElementById('lookaround-pano-track').style.transform = `translateX(${panoPercent}%) scale(${panoZoom})`;
+        }
+
+        function zoomLookAround(delta) {
+            panoZoom = Math.max(1, Math.min(1.6, panoZoom + delta));
+            updateLookAroundTransform();
+        }
+
+        function openFullLookAround() {
+            if (!state.activePlace) return;
+            panoZoom = 1;
+            updateLookAroundTransform();
+            document.getElementById('la-modal-title').textContent = state.activePlace.name;
+            document.getElementById('la-modal-street').textContent = state.activePlace.subtitle;
+            document.getElementById('lookaround-modal').classList.remove('hidden');
+        }
+
+        function closeFullLookAround() {
+            document.getElementById('lookaround-modal').classList.add('hidden');
+        }
+
+        function stepLookAroundForward() {
+            panoPercent = panoPercent <= -45 ? -10 : panoPercent - 12;
+            updateLookAroundTransform();
+        }
+
+        const dragSurface = document.getElementById('lookaround-drag-surface');
+        dragSurface.addEventListener('mousedown', (e) => {
+            isDraggingPano = true;
+            dragStartX = e.clientX;
+        });
+        window.addEventListener('mousemove', (e) => {
+            if (!isDraggingPano) return;
+            const dx = e.clientX - dragStartX;
+            dragStartX = e.clientX;
+            panoPercent = Math.max(-54, Math.min(0, panoPercent + dx * 0.08));
+            updateLookAroundTransform();
+        });
+        window.addEventListener('mouseup', () => {
+            isDraggingPano = false;
+        });
+
+        dragSurface.addEventListener('touchstart', (e) => {
+            isDraggingPano = true;
+            dragStartX = e.touches[0].clientX;
+        }, { passive: true });
+        dragSurface.addEventListener('touchmove', (e) => {
+            if (!isDraggingPano) return;
+            const dx = e.touches[0].clientX - dragStartX;
+            dragStartX = e.touches[0].clientX;
+            panoPercent = Math.max(-54, Math.min(0, panoPercent + dx * 0.12));
+            updateLookAroundTransform();
+        }, { passive: true });
+        dragSurface.addEventListener('touchend', () => {
+            isDraggingPano = false;
+        });
+
+        // =========================================================================
+        // 9. MULTI-ROUTE DIRECTIONS & SELECTABLE APPLE POLYLINES + ETA CALLOUTS
+        // =========================================================================
+        function launchDirectionsForPlace() {
+            if (!state.activePlace) return;
+            document.getElementById('dir-from-input').value = 'My Location';
+            document.getElementById('dir-to-input').value = state.activePlace.name;
+            showSidebarPanel('panel-directions');
+            recalculateRoutes();
+        }
+
+        function closeDirectionsPanel() {
+            routeLayerGroup.clearLayers();
+            if (state.activePlace) {
+                showSidebarPanel('panel-place-card');
+            } else {
+                showSidebarPanel('panel-home');
+            }
+        }
+
+        function swapOriginDestination() {
+            const fromEl = document.getElementById('dir-from-input');
+            const toEl = document.getElementById('dir-to-input');
+            const tmp = fromEl.value;
+            fromEl.value = toEl.value;
+            toEl.value = tmp;
+            recalculateRoutes();
+        }
+
+        function switchTransportMode(mode) {
+            state.transportMode = mode;
+            document.querySelectorAll('.transport-seg').forEach(btn => {
+                const active = btn.dataset.mode === mode;
+                btn.classList.toggle('bg-white', active);
+                btn.classList.toggle('dark:bg-[#3A3A3C]', active);
+                btn.classList.toggle('shadow-xs', active);
+                btn.classList.toggle('text-[#007AFF]', active);
+                btn.classList.toggle('dark:text-[#0A84FF]', active);
+                btn.classList.toggle('text-[#8E8E93]', !active);
+            });
+            recalculateRoutes();
+        }
+
+        async function recalculateRoutes() {
+            if (!state.activePlace) return;
+            const start = [state.userPos.lat, state.userPos.lng];
+            const end = [state.activePlace.lat, state.activePlace.lng];
+
+            const osrmProfile = state.transportMode === 'walking' ? 'foot' :
+                                state.transportMode === 'cycling' ? 'bike' : 'driving';
+
+            let primaryCoords = [];
+            let baseMiles = parseFloat(computeMiles(start[0], start[1], end[0], end[1]));
+            let steps = [];
+
+            try {
+                const url = `https://router.project-osrm.org/route/v1/${osrmProfile}/${start[1]},${start[0]};${end[1]},${end[0]}?overview=full&geometries=geojson&steps=true`;
+                const res = await fetch(url);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.routes && data.routes.length > 0) {
+                        const r0 = data.routes[0];
+                        primaryCoords = r0.geometry.coordinates.map(c => [c[1], c[0]]);
+                        baseMiles = parseFloat((r0.distance * 0.000621371).toFixed(1));
+                        if (r0.legs?.[0]?.steps) {
+                            steps = r0.legs[0].steps.slice(0, 6).map(s => ({
+                                text: formatTurnInstruction(s),
+                                dist: s.distance > 160 ? `${(s.distance * 0.000621371).toFixed(1)} mi` : `${Math.round(s.distance * 3.28084)} ft`,
+                                dir: s.maneuver?.modifier || 'straight'
+                            }));
+                        }
+                    }
+                }
+            } catch (_) {}
+
+            if (primaryCoords.length === 0) {
+                primaryCoords = [
+                    start,
+                    [(start[0] + end[0]) / 2 + 0.0022, (start[1] + end[1]) / 2 - 0.0018],
+                    end
+                ];
+            }
+
+            const altCoords = [
+                start,
+                [(start[0] + end[0]) / 2 - 0.0032, (start[1] + end[1]) / 2 + 0.0035],
+                end
+            ];
+
+            if (steps.length === 0) {
+                steps = [
+                    { text: 'Head north on Broadway', dist: '400 ft', dir: 'straight' },
+                    { text: `Turn right toward ${state.activePlace.name}`, dist: `${(baseMiles * 0.65).toFixed(1)} mi`, dir: 'right' },
+                    { text: `Arrive at ${state.activePlace.name}`, dist: '120 ft', dir: 'arrive' }
+                ];
+            }
+
+            const speed = state.transportMode === 'walking' ? 3.1 :
+                          state.transportMode === 'cycling' ? 11.5 :
+                          state.transportMode === 'transit' ? 16 : 21;
+
+            const mins1 = Math.max(2, Math.round((baseMiles / speed) * 60));
+            const mins2 = mins1 + 4;
+            const miles2 = (baseMiles + 0.6).toFixed(1);
+
+            state.routes = [
+                {
+                    id: 0,
+                    label: state.transportMode === 'transit' ? 'Subway Express' : 'Fastest Route',
+                    detail: state.transportMode === 'transit' ? 'Via 42 St – Bryant Pk · On Time' : 'Via Broadway · Light traffic',
+                    mins: mins1,
+                    miles: baseMiles.toFixed(1),
+                    coords: primaryCoords,
+                    steps
+                },
+                {
+                    id: 1,
+                    label: state.transportMode === 'transit' ? 'Local Bus M5' : 'Avoid Tolls',
+                    detail: state.transportMode === 'transit' ? '5th Ave Local · Every 8 min' : 'Via 7th Ave · Fewer turns',
+                    mins: mins2,
+                    miles: miles2,
+                    coords: altCoords,
+                    steps
+                }
+            ];
+            state.selectedRouteIndex = 0;
+
+            renderMapRoutePolylines();
+            renderRouteOptionCards();
+        }
+
+        function formatTurnInstruction(step) {
+            const t = step.maneuver?.type || 'continue';
+            const mod = step.maneuver?.modifier || '';
+            const street = step.name ? ` onto ${step.name}` : '';
+            if (t === 'arrive') return `Arrive at ${state.activePlace.name}`;
+            if (t === 'depart') return `Head ${mod || 'north'}${street}`;
+            return `Turn ${mod}${street}`.replace(/\s+/g, ' ').trim();
+        }
+
+        function renderMapRoutePolylines() {
+            routeLayerGroup.clearLayers();
+
+            // Render unselected alternate routes first in muted gray + floating ETA pill
+            state.routes.forEach((rt, idx) => {
+                if (idx === state.selectedRouteIndex) return;
+                const altLine = L.polyline(rt.coords, {
+                    color: '#8E8E93',
+                    weight: 6,
+                    opacity: 0.72,
+                    lineCap: 'round',
+                    lineJoin: 'round'
+                }).addTo(routeLayerGroup);
+                altLine.on('click', () => selectRouteOption(idx));
+
+                const midPt = rt.coords[Math.floor(rt.coords.length / 2)];
+                const etaPill = L.divIcon({
+                    className: 'apple-route-eta',
+                    html: `<div class="route-eta-pill bg-white text-[#1D1D1F]">${rt.mins} min</div>`,
+                    iconSize: [58, 24],
+                    iconAnchor: [29, 12]
+                });
+                const marker = L.marker(midPt, { icon: etaPill }).addTo(routeLayerGroup);
+                marker.on('click', () => selectRouteOption(idx));
+            });
+
+            // Render active primary route (#007AFF) + floating ETA pill
+            const active = state.routes[state.selectedRouteIndex];
+            if (!active) return;
+
+            const primaryColor = state.transportMode === 'walking' ? '#34C759' : '#007AFF';
+            const casingColor = state.transportMode === 'walking' ? '#1C7C38' : '#0040DD';
+
+            L.polyline(active.coords, {
+                color: casingColor,
+                weight: 9,
+                opacity: 0.9,
+                lineCap: 'round',
+                lineJoin: 'round'
+            }).addTo(routeLayerGroup);
+
+            const mainLine = L.polyline(active.coords, {
+                color: primaryColor,
+                weight: 6,
+                opacity: 1,
+                lineCap: 'round',
+                lineJoin: 'round',
+                dashArray: state.transportMode === 'walking' ? '1, 10' : null
+            }).addTo(routeLayerGroup);
+
+            const activeMid = active.coords[Math.floor(active.coords.length / 2)];
+            const activePill = L.divIcon({
+                className: 'apple-route-eta-active',
+                html: `<div class="route-eta-pill text-white" style="background:${primaryColor}">${active.mins} min</div>`,
+                iconSize: [60, 24],
+                iconAnchor: [30, 12]
+            });
+            L.marker(activeMid, { icon: activePill, zIndexOffset: 700 }).addTo(routeLayerGroup);
+
+            map.fitBounds(mainLine.getBounds(), { padding: [75, 75] });
+        }
+
+        function selectRouteOption(idx) {
+            state.selectedRouteIndex = idx;
+            renderMapRoutePolylines();
+            renderRouteOptionCards();
+        }
+
+        function renderRouteOptionCards() {
+            const container = document.getElementById('route-options-container');
+            container.innerHTML = state.routes.map((rt, idx) => {
+                const isSelected = idx === state.selectedRouteIndex;
+                return `
+                    <div onclick="selectRouteOption(${idx})" class="p-3.5 rounded-[14px] cursor-pointer transition flex items-center justify-between border ${isSelected ? 'bg-white dark:bg-[#2C2C2E] border-[#007AFF] shadow-xs' : 'bg-white/60 dark:bg-[#2C2C2E]/55 border-black/[0.04] dark:border-white/[0.06]'}">
+                        <div class="min-w-0 pr-2">
+                            <div class="flex items-baseline gap-2">
+                                <span class="text-[20px] font-bold tracking-tight ${isSelected ? 'text-[#1D1D1F] dark:text-white' : 'text-[#8E8E93]'}">${rt.mins} min</span>
+                                <span class="text-[12px] font-medium text-[#8E8E93]">${rt.miles} mi</span>
+                            </div>
+                            <div class="text-[12px] font-semibold text-[#007AFF] dark:text-[#0A84FF] mt-0.5">${rt.label}</div>
+                            <div class="text-[11px] text-[#8E8E93] truncate">${rt.detail}</div>
+                        </div>
+                        <button onclick="event.stopPropagation(); beginLiveNavigation(${idx})" class="px-4 py-2.5 rounded-[11px] bg-[#34C759] hover:bg-[#2db34e] active:scale-95 text-white font-bold text-[15px] tracking-tight shadow-xs shrink-0 transition">
+                            GO
+                        </button>
+                    </div>
+                `;
+            }).join('');
+
+            const activeRt = state.routes[state.selectedRouteIndex];
+            const stepsList = document.getElementById('route-steps-list');
+            stepsList.innerHTML = activeRt.steps.map(s => `
+                <div class="px-3.5 py-2.5 flex items-center gap-3">
+                    <div class="w-6 h-6 rounded-full bg-[#007AFF]/12 text-[#007AFF] dark:text-[#0A84FF] flex items-center justify-center shrink-0">
+                        ${getTurnArrowSvg(s.dir, 'w-3.5 h-3.5')}
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="text-[13px] font-medium truncate">${s.text}</div>
+                        <div class="text-[11px] text-[#8E8E93]">${s.dist}</div>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function getTurnArrowSvg(dir, cls = 'w-7 h-7') {
+            if (dir.includes('left')) {
+                return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></svg>`;
+            }
+            if (dir.includes('right')) {
+                return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 14 20 9 15 4"/><path d="M4 20v-7a4 4 0 0 1 4-4h12"/></svg>`;
+            }
+            return `<svg class="${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`;
+        }
+
+        // =========================================================================
+        // 10. LIVE APPLE MAPS TURN-BY-TURN NAVIGATION HUD ("GO" MODE)
+        // =========================================================================
+        function beginLiveNavigation(routeIdx) {
+            state.selectedRouteIndex = routeIdx;
+            state.isNavigating = true;
+            state.navStepIdx = 0;
+            renderMapRoutePolylines();
+
+            document.getElementById('apple-sidebar').classList.add('hidden');
+            document.getElementById('weather-aqi-pill').classList.add('hidden');
+            document.getElementById('live-nav-hud').classList.remove('hidden');
+            document.getElementById('live-nav-bottom-bar').classList.remove('hidden');
+
+            if (!state.is3D) toggle3DView();
+            map.flyTo([state.userPos.lat, state.userPos.lng], 17, { duration: 0.9 });
+            refreshLiveNavHud();
+        }
+
+        function endNavigationMode() {
+            state.isNavigating = false;
+            document.getElementById('live-nav-hud').classList.add('hidden');
+            document.getElementById('live-nav-bottom-bar').classList.add('hidden');
+            document.getElementById('apple-sidebar').classList.remove('hidden');
+            document.getElementById('weather-aqi-pill').classList.remove('hidden');
+            if (state.is3D) toggle3DView();
+            renderMapRoutePolylines();
+        }
+
+        function toggleVoiceGuidance() {
+            state.voiceMuted = !state.voiceMuted;
+            document.getElementById('voice-label').textContent = state.voiceMuted ? 'Muted' : 'Voice';
+            showToastBanner(state.voiceMuted ? 'Voice Guidance Muted' : 'Voice Guidance Unmuted');
+        }
+
+        function refreshLiveNavHud() {
+            const rt = state.routes[state.selectedRouteIndex];
+            if (!rt) return;
+            const currentStep = rt.steps[state.navStepIdx] || rt.steps[rt.steps.length - 1];
+            const nextStep = rt.steps[state.navStepIdx + 1];
+
+            document.getElementById('nav-hud-arrow').innerHTML = getTurnArrowSvg(currentStep.dir, 'w-7 h-7 text-white');
+            document.getElementById('nav-hud-step-dist').textContent = currentStep.dist;
+            document.getElementById('nav-hud-street').textContent = currentStep.text;
+
+            const thenBar = document.getElementById('nav-hud-then-bar');
+            if (nextStep) {
+                thenBar.classList.remove('hidden');
+                document.getElementById('nav-hud-then-text').textContent = nextStep.text;
+            } else {
+                thenBar.classList.add('hidden');
+            }
+
+            const progress = state.navStepIdx / Math.max(1, rt.steps.length);
+            const remMins = Math.max(1, Math.round(rt.mins * (1 - progress)));
+            const remMiles = Math.max(0.1, (parseFloat(rt.miles) * (1 - progress))).toFixed(1);
+            const etaDate = new Date(Date.now() + remMins * 60000);
+
+            document.getElementById('nav-bottom-arrival').textContent = etaDate.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+            document.getElementById('nav-bottom-mins').textContent = remMins;
+            document.getElementById('nav-bottom-miles').textContent = remMiles;
+        }
+
+        function simulateNextTurn() {
+            const rt = state.routes[state.selectedRouteIndex];
+            if (!rt) return;
+            if (state.navStepIdx < rt.steps.length - 1) {
+                state.navStepIdx++;
+                const ratio = state.navStepIdx / (rt.steps.length - 1);
+                const coordIdx = Math.min(rt.coords.length - 1, Math.floor(ratio * (rt.coords.length - 1)));
+                const pt = rt.coords[coordIdx];
+                state.userPos.lat = pt[0];
+                state.userPos.lng = pt[1];
+                renderUserLocationPuck();
+                map.panTo(pt);
+                refreshLiveNavHud();
+            } else {
+                showToastBanner(`Arrived at ${state.activePlace.name}`);
+                endNavigationMode();
+            }
+        }
+
+        // =========================================================================
+        // 11. HELPERS & STARTUP
+        // =========================================================================
+        function computeMiles(lat1, lon1, lat2, lon2) {
+            const R = 3958.8;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                      Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                      Math.sin(dLon / 2) ** 2;
+            return Math.max(0.1, R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))).toFixed(1);
+        }
+
+        let toastTimer = null;
+        function showToastBanner(message) {
+            const el = document.getElementById('apple-toast');
+            el.textContent = message;
+            el.classList.remove('hidden');
+            clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => el.classList.add('hidden'), 2200);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            if (state.customCartoKey) {
+                document.getElementById('carto-api-key-input').value = state.customCartoKey;
+            }
+            renderHomePanel();
+        });
+    </script>
+</body>
+</html>
